@@ -152,14 +152,18 @@ do_doctor() {
     for s in "${STANDARDS[@]}"; do
       check_pair "$p .goldfish/standards/$s" "$SRC/standards/$s" "$p/.goldfish/standards/$s"
     done
-    # archivos extra: copias de versiones anteriores que la fuente ya no tiene
+    # archivos extra: copias de versiones anteriores que la fuente ya no tiene.
+    # En .opencode/agents/ el proyecto puede tener agentes propios: solo cuenta
+    # como extra lo que empieza por goldfish (basura nuestra, no del anfitrión).
     for d in "$p/.opencode/agents" "$p/.goldfish" "$p/.goldfish/standards"; do
       [ -d "$d" ] || continue
       for f in "$d"/*; do
         [ -f "$f" ] || continue
         b="$(basename "$f")"
         case "$d" in
-          */agents) src="$SRC/agents/$b" ;;
+          */agents)
+            case "$b" in goldfish*) ;; *) continue ;; esac
+            src="$SRC/agents/$b" ;;
           */standards) src="$SRC/standards/$b" ;;
           *) src="$SRC/$b" ;;
         esac
@@ -175,17 +179,17 @@ do_doctor() {
   [ "$bad" -eq 0 ]
 }
 
-case "${1:-install}" in
+case "${1:-}" in
   doctor)
     shift; do_doctor "$@" ;;
   --uninstall|uninstall)
-    [ -n "${2:-}" ] || { echo "uso: $0 /ruta/al/proyecto --uninstall" >&2; exit 1; }
-    DEST="$(norm "$2")" || { echo "no existe $2" >&2; exit 1; }
+    shift
+    [ -n "${1:-}" ] || { echo "uso: $0 --uninstall /ruta/al/proyecto" >&2; exit 1; }
+    DEST="$(norm "$1")" || { echo "no existe $1" >&2; exit 1; }
     do_uninstall "$DEST" ;;
-  install|"")
-    [ -n "${2:-}" ] || { echo "uso: $0 /ruta/al/proyecto" >&2; exit 1; }
-    DEST="$(norm "$2")" || { echo "no existe $2" >&2; exit 1; }
-    do_install "$DEST" ;;
-  *)
+  "")
     echo "uso: $0 </ruta/al/proyecto [--uninstall]> | doctor [proyecto...]" >&2; exit 1 ;;
+  *)
+    DEST="$(norm "$1")" || { echo "no existe $1" >&2; exit 1; }
+    if [ "${2:-}" = "--uninstall" ]; then do_uninstall "$DEST"; else do_install "$DEST"; fi ;;
 esac
