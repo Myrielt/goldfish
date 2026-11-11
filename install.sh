@@ -39,6 +39,12 @@ registry_remove() { [ -f "$REG" ] && grep -vxF "$1" "$REG" > "$REG.tmp" 2>/dev/n
 
 do_install() {
   local DEST="$1"
+  # La fuente no se instala dentro de sí misma: crearía .goldfish/ y .opencode/
+  # copias de sí mismo, y doctor las detectaría como deriva para siempre.
+  if [ "$DEST" = "$SRC" ]; then
+    echo "  uso: $0 <otro-proyecto>   — este repo ES la fuente; no se instala en sí mismo." >&2
+    exit 1
+  fi
   echo
   echo "  goldfish → $DEST"
   echo "  ────────────────────────────────────────────────────────────────"
@@ -141,6 +147,23 @@ do_uninstall() {
   done
   if [ -d "$DEST/.goldfish" ]; then rm -rf "$DEST/.goldfish"; hr "quitado" ".goldfish/"; n=$((n+1)); fi
   registry_remove "$DEST"
+
+  # Los comandos son GLOBALES: los comparten todos los proyectos instalados.
+  # Si queda alguno en el registro, se restauran (y se avisa); si era el último
+  # registrado, se quedan quitados.
+  local quedan=0
+  if [ -f "$REG" ]; then quedan=$(grep -c . "$REG" 2>/dev/null || true); quedan=${quedan:-0}; fi
+  if [ "${quedan:-0}" -gt 0 ]; then
+    echo
+    echo "  AVISO: los comandos globales se acaban de quitar, pero todavía hay"
+    echo "         $quedan proyecto(s) registrado(s) que los usan. Restaurando…"
+    for c in "${COMMANDS[@]}"; do
+      cp "$SRC/commands/$c.md" "${HOME}/.config/opencode/commands/$c.md"
+    done
+    hr "restaurados" "comandos globales ($quedan proyectos siguen usándolos)"
+  else
+    hr "sin proyectos" "no queda ninguno registrado: los comandos globales se van"
+  fi
   [ "$n" -eq 0 ] && hr "nada que quitar" "goldfish no estaba instalado aquí"
   echo
   echo "  goldfish desinstalado de $DEST"
