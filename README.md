@@ -119,6 +119,16 @@ Los umbrales viven en `verify.py` (`UMBRAL_PROMOCION`, `UMBRAL_ASENTADO`,
 Es aprender de específico a general por uso, que era el punto: lo que se repite
 demuestra que era una regla que nadie había escrito.
 
+## Trabajar aquí sin morderse
+
+* **`cmd && nohup a & nohup b &` come el `cd`**: en bash, `A && B &` mete **toda**
+  la lista en un subshell en background, así que el segundo `nohup` corre en el
+  directorio de la sesión y falla con «No such file or directory». Pasó tres
+  veces el 2026-11-11. Forma correcta:
+  `nohup bash -c 'cd /ruta/al/goldfish && ./install.sh doctor' > log 2>&1 &`
+* **Nada que tarde más de ~90 s en foreground**: la suite entera son ~2 min
+  (incluye los 36 tests). Lánzala con `nohup` y lee el log.
+
 ## Requisito único del harness
 
 El sintetizador lanza las lentes como subagente, así que OpenCode necesita
