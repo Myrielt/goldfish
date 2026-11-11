@@ -125,9 +125,24 @@ Comprueba al final de cada fase, **una** pregunta, selección única:
 - Fases 7, 9 → 0: `Pasar a la fase N+1` · 1: `Resolver hallazgos con el agente`
   · 2: `Actualizaré el doc manualmente` · 3: `Pausar revisión`
 
-**Tope de convergencia**: como máximo **1 re-auditoría** por fase. Si se pide otra
-tras re-auditar, declara los hallazgos residuales como trade-offs aceptados,
-fija la opción 0 y avanza.
+## Tope de convergencia
+
+Como máximo **1 re-auditoría** por fase. Si se pide otra tras re-auditar,
+declara los hallazgos residuales como trade-offs aceptados, fija la opción 0 y
+avanza.
+
+**Este tope es de una pasada.** Si lo que quieres es afinar el documento hasta
+que converja (varias rondas de revisión con correcciones aplicadas entre
+medias), usa `/goldfish-loop`: es el mismo protocolo con el ciclo de rondas, la
+memoria de hallazgos ya resueltos y la regla de convergencia de dos rondas
+limpias. No lo mezcles: esta pasada es el paso 1 de un eventual loop, no su
+reemplazo.
+
+## Auditar la documentación de un árbol
+
+Si lo que te piden es "revisa la documentación de este árbol" y no "revisa este
+documento", usa `/goldfish-bootstrap`: audita qué directorios carecen de
+documentación y qué README mienten, en vez de revisar un fichero suelto.
 
 ## Formato del veredicto final
 

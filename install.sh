@@ -24,7 +24,7 @@ AGENTS=("goldfish-zoom-out" "goldfish-comprehension" "goldfish-design-critic"
         "goldfish-structural" "goldfish-style" "goldfish-codebase-details"
         "goldfish-implementation-readiness" "goldfish-inventive-catalyst"
         "goldfish-synthesizer" "goldfish-skeptic" "goldfish-elephant")
-COMMANDS=("goldfish" "goldfish-resolve" "goldfish-drift" "goldfish-draft" "goldfish-brainstorm")
+COMMANDS=("goldfish" "goldfish-resolve" "goldfish-drift" "goldfish-draft" "goldfish-brainstorm" "goldfish-loop" "goldfish-bootstrap")
 TOOL=(verify.py test_verify.py acceptance.sh)
 STANDARDS=(feature-spec.md heilmeier.md implementation-readiness.md re-implementation.md zoom-out.md)
 

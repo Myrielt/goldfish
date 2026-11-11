@@ -77,7 +77,7 @@ done
 [ "$BADAG" -eq 0 ] && ok "frontmatter agentes" "11/11 con description y mode" \
                     || bad "frontmatter agentes" "$BADAG ficheros mal formados"
 
-# 7. Frontmatter de los 5 comandos
+# 7. Frontmatter de los 7 comandos
 BADCM=0
 for f in "$HERE"/commands/*.md; do
   python3 - "$f" <<'PY' || BADCM=$((BADCM+1))
@@ -87,7 +87,7 @@ m=re.match(r'^---\s*\n(.*?)\n---',t,re.S)
 sys.exit(0 if m and 'description:' in m.group(1) and 'argument-hint:' in m.group(1) else 1)
 PY
 done
-[ "$BADCM" -eq 0 ] && ok "frontmatter comandos" "5/5 con description y argument-hint" \
+[ "$BADCM" -eq 0 ] && ok "frontmatter comandos" "$(ls "$HERE"/commands/*.md | wc -l)/$(ls "$HERE"/commands/*.md | wc -l) con description y argument-hint" \
                     || bad "frontmatter comandos" "$BADCM mal formados"
 
 # 8. Los comandos que despachan nombrar agentes que existen
@@ -109,9 +109,61 @@ done
 # 9. install.sh es ejecutable y explica
 [ -x "$HERE/install.sh" ] && ok "install.sh" "ejecutable" || bad "install.sh" "no es ejecutable"
 
+# 10. Los comandos nuevos dependen de piezas que existen
+#     (goldfish-loop usa verify.py y el estado del ciclo; goldfish-bootstrap
+#      usa verify.py y codebase-details). Si alguien renombra una pieza,
+#      esta red lo detecta.
+DEPCFG=0
+for f in "$HERE"/commands/goldfish-loop.md "$HERE"/commands/goldfish-bootstrap.md; do
+  python3 - "$f" "$HERE" <<'PY' || DEPCFG=$((DEPCFG+1))
+import re,sys,os
+f,here=sys.argv[1],sys.argv[2]
+t=open(f,encoding='utf-8').read()
+for dep in ('verify.py',):
+    if dep not in t:
+        sys.exit(1)
+for dep in ('goldfish-codebase-details',):
+    if dep not in t and 'codebase-details' not in t:
+        sys.exit(1)
+sys.exit(0)
+PY
+done
+[ "$DEPCFG" -eq 0 ] && ok "dependencias de comandos" "loop y bootstrap citan verify.py y codebase-details" \
+                    || bad "dependencias de comandos" "$DEPCFG comandos con dependencias rotas"
+
+# 11. El loop declara sus reglas de terminacion (convergencia, tope, churn)
+LOOPRULES=0
+for regla in 'Convergida' 'MaxRondas' 'churn' 'settled'; do
+  grep -q "$regla" "$HERE/commands/goldfish-loop.md" || LOOPRULES=$((LOOPRULES+1))
+done
+[ "$LOOPRULES" -eq 0 ] && ok "reglas del loop" "convergencia, tope, churn y settled declarados" \
+                       || bad "reglas del loop" "faltan $LOOPRULES reglas"
+
+# 12. El bootstrap declara la compuerta de seguridad y el modo escritura
+BOOTRULES=0
+for regla in 'max-dirs' 'MaxDirs' 'Escribir' 'verify.py'; do
+  grep -q "$regla" "$HERE/commands/goldfish-bootstrap.md" || BOOTRULES=$((BOOTRULES+1))
+done
+[ "$BOOTRULES" -eq 0 ] && ok "reglas del bootstrap" "compuerta de tamaño, modo escritura y verificación presentes" \
+                       || bad "reglas del bootstrap" "faltan $BOOTRULES reglas"
+
+# 13. Los comandos nuevos nombran solo agentes que existen (no comandos)
+#     goldfish-loop y goldfish-bootstrap son COMANDOS: su nombre no debe
+#     contarse como agente fantasma.
+AGENTREFS=0
+for f in "$HERE"/commands/*.md; do
+  for a in $(grep -ohE '`goldfish-[a-z-]+`' "$f" | tr -d '`' | sort -u); do
+    [ -f "$HERE/agents/$a.md" ] && continue
+    [ -f "$HERE/commands/$a.md" ] && continue
+    AGENTREFS=$((AGENTREFS+1))
+  done
+done
+[ "$AGENTREFS" -eq 0 ] && ok "referencias resueltas" "todo goldfish-* citado es agente o comando existente" \
+                       || bad "referencias resueltas" "$AGENTREFS referencias sin resolver"
+
 rm -rf "$T"
 
-# 10. El único check que gasta tokens: revisión real de un documento de juguete
+# 14. El único check que gasta tokens: revisión real de un documento de juguete
 echo
 if [ "${SEND_CHECK:-0}" != "1" ]; then
   skip "revisión real (LLM)" "tras SEND_CHECK=1 — gasta tokens y crea sesión"

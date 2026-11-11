@@ -38,7 +38,7 @@ los lee de ahí. Eso son **destinos**, no fuentes: ningún fichero de esos tres
 | `test_verify.py` | Red de tests con repo de juguete. Encontró 5 bugs reales que no se veían leyendo el código. |
 | `acceptance.sh` | Suite de aceptación aislada. No envía mensajes a ningún modelo salvo `SEND_CHECK=1`. |
 | `agents/` (11) | 8 lentes de contexto fresco + sintetizador + contrainterrogador + elefante. |
-| `commands/` (5) | `/goldfish`, `/goldfish-resolve`, `/goldfish-drift`, `/goldfish-draft`, `/goldfish-brainstorm`. |
+| `commands/` (7) | `/goldfish`, `/goldfish-resolve`, `/goldfish-drift`, `/goldfish-draft`, `/goldfish-brainstorm`, `/goldfish-loop`, `/goldfish-bootstrap`. |
 | `standards/` (5) | Zoom Out, Feature Spec, Implementation Readiness, Re-Implementation, Heilmeier. |
 | `install.sh` | Instala, desinstala y **verifica** (`doctor`) en los tres destinos. |
 
@@ -51,9 +51,11 @@ python3 verify.py --dir <directorio>      # deriva en lote
 
 # el flujo completo (dentro de OpenCode, con los agentes instalados)
 /goldfish <documento>        revisión: hechos + 5 fases + refutación
+/goldfish-loop <documento>    ciclo de rondas hasta que el documento converja
 /goldfish-drift <dir>        deriva doc ↔ código en lote
+/goldfish-bootstrap <dir>    cobertura documental de un árbol de directorios
 /goldfish-draft "<tema>"     redactar una especificación
-/goldfish-resolve <informe> resolver hallazgos
+/goldfish-resolve <informe>  resolver hallazgos
 /goldfish-brainstorm <idea>  atacar la idea antes de escribirla
 ```
 
