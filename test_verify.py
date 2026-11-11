@@ -389,6 +389,104 @@ class TestRuleWeights(unittest.TestCase):
             self.assertEqual(f["verdict"], "FALSE")
 
 
+class TestAprendizaje(unittest.TestCase):
+    """Uso → decisión: lo que se repite se promueve, lo que se contesta se asienta.
+
+    La idea del operario: que el sistema aprenda solo y la verbosidad pase a
+    decisiones claras. Sin diario no hay memoria; con diario, el destilado.
+    """
+
+    def _journal(self, repo, eventos):
+        d = repo / ".goldfish"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "journal.jsonl").write_text(
+            "\n".join(json.dumps(e) for e in eventos) + "\n")
+
+    def test_sin_diario_no_aprende_pero_no_rompe(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_repo(Path(td))
+            doc = repo / "AGENTS.md"
+            doc.write_text("Nada.\n")
+            p = subprocess.run([sys.executable, str(VERIFY), "--learn", "--repo", str(repo)],
+                               capture_output=True, text=True, timeout=60)
+            self.assertIn("nada todavía", p.stdout)
+            self.assertEqual(p.returncode, 0)
+
+    def test_patron_recurrente_es_promocionable(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_repo(Path(td))
+            self._journal(repo, [
+                {"ts": "2026-11-10", "doc": "a.md", "patron": "doc afirma rutas que no existen",
+                 "severidad": "major", "categoria": "PROPOSE FIX", "estado": "aplicado"},
+                {"ts": "2026-11-11", "doc": "b.md", "patron": "doc afirma rutas que no existen",
+                 "severidad": "major", "categoria": "PROPOSE FIX", "estado": "aplicado"},
+                {"ts": "2026-11-12", "doc": "c.md", "patron": "doc afirma rutas que no existen",
+                 "severidad": "major", "categoria": "PROPOSE FIX", "estado": "aplicado"},
+            ])
+            p = subprocess.run([sys.executable, str(VERIFY), "--learn", "--repo", str(repo)],
+                               capture_output=True, text=True, timeout=60)
+            self.assertIn("promocionables", p.stdout.lower())
+            self.assertIn("doc afirma rutas que no existen", p.stdout)
+
+    def test_contestado_dos_veces_queda_asentado(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_repo(Path(td))
+            self._journal(repo, [
+                {"ts": "1", "doc": "a.md", "patron": "el rate limiter vive en memoria",
+                 "categoria": "CONTEST", "estado": "rechazado"},
+                {"ts": "2", "doc": "b.md", "patron": "el rate limiter vive en memoria",
+                 "categoria": "CONTEST", "estado": "rechazado"},
+            ])
+            p = subprocess.run([sys.executable, str(VERIFY), "--learn", "--repo", str(repo)],
+                               capture_output=True, text=True, timeout=60)
+            # el contrato es el destilado, no la palabra que imprima
+            data = json.loads((repo / ".goldfish" / "learned.json").read_text())
+            self.assertEqual(len(data["asentados"]), 1,
+                             "contestado 2 veces con prueba = decidido")
+            self.assertEqual(data["asentados"][0]["patron"], "el rate limiter vive en memoria")
+            self.assertIn("memoria", p.stdout)
+
+    def test_declinado_siempre_es_ruido(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_repo(Path(td))
+            self._journal(repo, [
+                {"ts": str(i), "doc": "d.md", "patron": "prefiere oxford comma",
+                 "categoria": "DECLINE", "estado": "registrado"} for i in range(4)
+            ])
+            p = subprocess.run([sys.executable, str(VERIFY), "--learn", "--repo", str(repo)],
+                               capture_output=True, text=True, timeout=60)
+            self.assertIn("ruido", p.stdout.lower())
+            self.assertIn("prefiere oxford comma", p.stdout)
+
+    def test_destilado_queda_escrito(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_repo(Path(td))
+            self._journal(repo, [
+                {"ts": str(i), "doc": "d.md", "patron": "se repite",
+                 "categoria": "PROPOSE FIX", "estado": "aplicado"} for i in range(3)
+            ])
+            subprocess.run([sys.executable, str(VERIFY), "--learn", "--repo", str(repo)],
+                           capture_output=True, text=True, timeout=60)
+            f = repo / ".goldfish" / "learned.json"
+            self.assertTrue(f.is_file(), "--learn debe dejar el destilado en disco")
+            data = json.loads(f.read_text())
+            self.assertEqual(len(data["promocionables"]), 1)
+
+    def test_lineas_corruptas_no_rompen_el_destilado(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_repo(Path(td))
+            self._journal(repo, [
+                {"ts": str(i), "doc": "d.md", "patron": "sano",
+                 "categoria": "PROPOSE FIX", "estado": "aplicado"} for i in range(3)
+            ])
+            with open(repo / ".goldfish" / "journal.jsonl", "a") as fh:
+                fh.write("esto no es json\n{\"patron\": \"\"}\n")
+            p = subprocess.run([sys.executable, str(VERIFY), "--learn", "--repo", str(repo)],
+                               capture_output=True, text=True, timeout=60)
+            self.assertEqual(p.returncode, 0)
+            self.assertIn("sano", p.stdout)
+
+
 class TestEnv(unittest.TestCase):
     def test_variable_no_declarada_es_false(self):
         with tempfile.TemporaryDirectory() as td:

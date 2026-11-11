@@ -121,7 +121,6 @@ Por cada `PROPOSE FIX` aprobado:
 
 Escribe `goldfish_review_report.md`. **Guarda el razonamiento**: una categoría
 sin justificación es una opinión con sello.
-
 ```markdown
 # Resolución de hallazgos
 
@@ -142,6 +141,37 @@ sin justificación es una opinión con sello.
 | 4 | 🟡 Major | ESCALATE | §Proceso | fuera del repo | depende de una convención verbal | — | pendiente de decisión humana |
 
 Cierra con el delta: `FALSE: N → M` y el número de cambios aplicados.
+
+## Paso 5 — Alimentar el diario (aprendizaje)
+
+Por cada hallazgo resuelto, **una línea JSON** en `.goldfish/journal.jsonl` (se
+crea si no existe). Es la materia prima del aprendizaje: sin diario no hay
+memoria de uso.
+
+```json
+{"ts":"2026-11-11","doc":"docs/designs/webhooks.md","patron":"<el hallazgo normalizado, sin el detalle puntual>","severidad":"major","categoria":"PROPOSE FIX","estado":"aplicado"}
+```
+
+* `patron` = el hallazgo **normalizado**: qué se discute, no el dato de esta vez.
+  «doc afirma migraciones sin aplicar» no «migraciones 014–018 sin aplicar»: de
+  lo específico a lo general, para que el conteo agregue.
+* `categoria` = CONTEST · ESCALATE · PROPOSE FIX · DECLINE.
+* `estado` = aplicado · rechazado · registrado · escalado.
+
+## Paso 6 — Promover lo que se repite
+
+Antes de cerrar, mira `.goldfish/learned.json` (regenera con
+`python3 .goldfish/verify.py --learn`):
+
+| Señal | Qué hace |
+|---|---|
+| Un patrón con **≥3 aplicaciones** | Proponerlo como **regla declarada** en `goldfish.rules.json`, con peso. Lo que se arregla tres veces era una regla sin escribir. |
+| Un patrón con **≥2 contestaciones** | Ya está **decidido**: va a `asentados`. Las revisiones futuras no lo vuelven a litigar. |
+| Un patrón **≥3 veces registrado y nunca arreglado** | Es **ruido**: proponer dejar de despachar lentes sobre ese tema, o declararlo trade-off aceptado en el documento. |
+
+Las promociones las aprueba el operador. Una línea en el informe con lo que se
+promovió, lo que se asentó y lo que se retira; si no hay nada que promover, dilo
+en una línea. No inventes reglas desde un solo caso: el umbral existe para eso.
 ```
 
 Columnas obligatorias: **Justificación** (por qué esa categoría) y **Edición

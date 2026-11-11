@@ -218,9 +218,17 @@ grep -q "config GLOBAL" "$HERE/install.sh" || DEPTH=$((DEPTH+1))
 [ "$DEPTH" -eq 0 ] && ok "compuerta de profundidad" "install.sh comprueba y dice dónde ponerla" \
                     || bad "compuerta de profundidad" "faltan $DEPTH piezas del guardián"
 
+# 20. Aprendizaje: sin diario no hay memoria, y sin memoria no se reduce nada.
+LEARN=0
+grep -q "journal.jsonl" "$HERE/commands/goldfish-resolve.md" || LEARN=$((LEARN+1))
+grep -q "learned.json" "$HERE/commands/goldfish.md" || LEARN=$((LEARN+1))
+grep -q "def learn" "$HERE/verify.py" || LEARN=$((LEARN+1))
+[ "$LEARN" -eq 0 ] && ok "ciclo de aprendizaje" "diario, destilado y consumo en la revisión" \
+                    || bad "ciclo de aprendizaje" "faltan $LEARN piezas del ciclo"
+
 rm -rf "$T"
 
-# 20. El único check que gasta tokens: revisión real de un documento de juguete
+# 21. El único check que gasta tokens: revisión real de un documento de juguete
 echo
 if [ "${SEND_CHECK:-0}" != "1" ]; then
   skip "revisión real (LLM)" "tras SEND_CHECK=1 — gasta tokens y crea sesión"

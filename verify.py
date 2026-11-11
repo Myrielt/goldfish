@@ -664,6 +664,74 @@ def check_project_rules(repo: Path, doc_text: str) -> list[dict]:
     return out
 
 
+# --------------------------------------------------------------------------- aprendizaje
+
+JOURNAL = ".goldfish/journal.jsonl"
+LEARNED = ".goldfish/learned.json"
+UMBRAL_PROMOCION = 3   # veces aplicado antes de proponerlo como regla
+UMBRAL_ASENTADO = 2    # veces contestado con prueba antes de darlo por decidido
+UMBRAL_RUIDO = 3       # veces registrado sin arreglo antes de dejar de despacharlo
+
+
+def learn(repo: Path) -> dict:
+    """Aprende del uso: qué se repitió, qué se decidió y qué ya es ruido.
+
+    El diario lo escribe /goldfish-resolve, una línea JSON por hallazgo. Aquí se
+    agrega y se devuelve el destilado: lo que ya está decidido (no se vuelve a
+    litigar), lo que por recurrencia merece ser regla, y lo que por no arreglarse
+    nunca merece dejar de despacharse. Verbosity → decisiones.
+    """
+    j = repo / JOURNAL
+    if not j.is_file():
+        return {"asentados": [], "promocionables": [], "ruidosos": [], "eventos": 0}
+    patrones: dict[str, dict] = {}
+    eventos = 0
+    for line in j.read_text(errors="replace").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            ev = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        eventos += 1
+        key = str(ev.get("patron") or ev.get("hallazgo") or "").strip().lower()
+        if not key:
+            continue
+        p = patrones.setdefault(key, {"patron": key, "aplicado": 0, "contestado": 0,
+                                     "declinado": 0, "escalado": 0, "veces": 0,
+                                     "docs": set(), "primero": ev.get("ts", "")})
+        p["veces"] += 1
+        p["docs"].add(str(ev.get("doc", "?")))
+        cat = str(ev.get("categoria", "")).upper()
+        if cat == "PROPOSE FIX" and str(ev.get("estado", "")).startswith("aplicado"):
+            p["aplicado"] += 1
+        elif cat == "CONTEST":
+            p["contestado"] += 1
+        elif cat == "DECLINE":
+            p["declinado"] += 1
+        elif cat == "ESCALATE":
+            p["escalado"] += 1
+    asentados = [p for p in patrones.values() if p["contestado"] >= UMBRAL_ASENTADO]
+    promocionables = [p for p in patrones.values() if p["aplicado"] >= UMBRAL_PROMOCION]
+    ruidosos = [p for p in patrones.values()
+                if p["declinado"] + p["escalado"] >= UMBRAL_RUIDO and p["aplicado"] == 0]
+    for grupo in (asentados, promocionables, ruidosos):
+        for p in grupo:
+            p["docs"] = sorted(p["docs"])
+    return {"asentados": asentados, "promocionables": promocionables,
+            "ruidosos": ruidosos, "eventos": eventos}
+
+
+def write_learned(repo: Path) -> dict:
+    """Escribe el destilado donde los comandos puedan leerlo sin pensar."""
+    out = learn(repo)
+    dest = repo / LEARNED
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps(out, indent=1, ensure_ascii=False), encoding="utf-8")
+    return out
+
+
 CHECKS = (check_migrations, check_tests, check_not_implemented, check_routes, check_env,
           check_paths, check_project_rules)
 
@@ -707,6 +775,8 @@ def main() -> int:
     ap.add_argument("--json", type=Path, default=None, help="escribir informe JSON")
     ap.add_argument("--rules", action="store_true",
                     help="listar el registro efectivo de reglas (universales + del proyecto) con su peso")
+    ap.add_argument("--learn", action="store_true",
+                    help="destilar el diario de resoluciones en decisiones (asentadas, promocionables, ruido)")
     args = ap.parse_args()
 
     repo = args.repo.resolve()
@@ -720,6 +790,25 @@ def main() -> int:
             print(f"  {str(r.get('peso')):10s} {str(r.get('id'))[:32]:32s} {str(r.get('origen'))[:38]:38s}")
         print("  " + "─" * 76)
         print(f"  {len(efectivas)} reglas · {sum(1 for r in efectivas if str(r.get('peso'))=='blocking')} blocking")
+        return 0
+
+    if args.learn:
+        out = write_learned(repo)
+        print(f"\n  aprendizaje desde {repo / JOURNAL}")
+        print("  " + "─" * 76)
+        print(f"  eventos en el diario: {out['eventos']}")
+        for grupo, titulo in (("asentados", "DECIDIDOS (no se vuelven a litigar)"),
+                              ("promocionables", " PROMOCIONABLES a regla (por recurrencia)"),
+                              ("ruidosos", "RUIDO (registrado, nunca arreglado: candidato a no despachar)")):
+            filas = out[grupo]
+            print(f"\n  {titulo} — {len(filas)}")
+            for p in sorted(filas, key=lambda x: -x["veces"])[:12]:
+                print(f"    ×{p['veces']:>3}  {p['patron'][:56]:56s} "
+                      f"(aplicado {p.get('aplicado',0)}, contestado {p.get('contestado',0)}, "
+                      f"declinado {p.get('declinado',0)}, escalado {p.get('escalado',0)})")
+        if not (out["asentados"] or out["promocionables"] or out["ruidosos"]):
+            print("\n  (nada todavía: hacen falta más ciclos de resolución)")
+        print(f"\n  destilado escrito en {repo / LEARNED}")
         return 0
 
     if args.dir:

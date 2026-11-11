@@ -78,6 +78,15 @@ No loises: solo el número. «6 afirmaciones verificadas contra el repo.»
 Estas no se pueden medir. Dilo en una línea y explica que las juzga un
 revisor con contexto fresco (lo hace `/goldfish`).
 
+### 5. Lo aprendido (si existe `.goldfish/learned.json`)
+
+Una línea, sin tabla:
+
+> Ya decidido: **N** patrones (no se vuelven a litigar) · Promocionables a regla:
+> **M** · Ruido que conviene dejar de despachar: **K**.
+
+Si los tres son cero, omite la sección.
+
 ## Paso 4 — Qué hacer según el resultado
 
 | Si hay… | Qué dices |

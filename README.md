@@ -93,6 +93,32 @@ Las **excepciones son parte de la regla**, no un parche: se declaran con su
 una excepción y por qué existe. Una regla sin excepciones declaradas acaba
 silenciada a mano, y una silenciada a mano es una regla muerta.
 
+## Aprender del uso (verbosity → decisiones)
+
+La revisión sin memoria vuelve a litigar cada vez lo mismo. El port aprende de su
+propio uso:
+
+1. **Diario** — `/goldfish-resolve` escribe una línea JSON por hallazgo en
+   `.goldfish/journal.jsonl`: el patrón *normalizado* (qué se discute, no el dato
+   de esta vez), su categoría y su estado.
+2. **Destilado** — `python3 .goldfish/verify.py --learn` agrega el diario y
+   escribe `.goldfish/learned.json`:
+   * **asentados** — patrones contestados con prueba ≥2 veces: decididos, no se
+     vuelven a litigar.
+   * **promocionables** — patrones arreglados ≥3 veces: candidatos a **regla
+     declarada** con peso (`goldfish.rules.json`).
+   * **ruidosos** — patrones registrados ≥3 veces y nunca arreglados: candidatos a
+     dejar de despachar.
+3. **Consumo** — `/goldfish` y `/goldfish-loop` pasan los asentados y los ruidosos
+   a las lentes: **menos hallazgos repetidos, menos tokens, veredictos más
+     cortos**.
+
+Los umbrales viven en `verify.py` (`UMBRAL_PROMOCION`, `UMBRAL_ASENTADO`,
+`UMBRAL_RUIDO`), no en prosa.
+
+Es aprender de específico a general por uso, que era el punto: lo que se repite
+demuestra que era una regla que nadie había escrito.
+
 ## Requisito único del harness
 
 El sintetizador lanza las lentes como subagente, así que OpenCode necesita

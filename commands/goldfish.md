@@ -82,6 +82,12 @@ veredicto `FALSE` es un hecho medido, igual que el resto. Las reglas **sin**
 `check` (las de criterio) no las mide la máquina: pásalas a los revisores como
 criterio, junto a su peso, y que las apliquen.
 
+**Aprendizaje**: si existe `.goldfish/learned.json`, pásale al sintetizador (y
+este a cada lente) los `asentados` —lo que ya se decidió con prueba— para que
+**no se vuelva a litigar**, y los `ruidosos` como temas a no repetir. Un revisor
+que reabre lo ya asentado está gastando tokens en el pasado. Regenera el
+destilado con `python3 <repo>/.goldfish/verify.py --learn`.
+
 ## Paso 3 — Selección de preset (si no vino dado)
 
 Una pregunta, selección única, opción 0 = acción principal, **sin** prefijo
