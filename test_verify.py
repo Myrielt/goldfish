@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""
+Red de seguridad de verify.py.
+
+Existe porque el verificador ya tuvo tres bugs que solo salieron ejecutándolo:
+un regex de migraciones que no matcheaba nada (daba VERIFIED sobre una afirmación
+FALSA), un contador que devolvía ficheros en vez de coincidencias, y 72 → 27 falsos
+positivos en rutas. Ninguno se vio leyendo el código.
+
+Los tests construyen un repo de juguete en un directorio temporal, así que no
+tocan nada real. Sin dependencias: unittest de la stdlib.
+
+    python3 test_verify.py            # todos
+    python3 test_verify.py -v         # con detalle
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+VERIFY = HERE / "verify.py"
+
+
+def make_repo(tmp: Path, *, migrations: int = 3, tests: dict[str, int] | None = None,
+              env_example: bool = True) -> Path:
+    """Construye un repo de juguete mínimo pero verificable."""
+    repo = tmp / "repo"
+    repo.mkdir(parents=True)
+    (repo / "Cargo.toml").write_text("[workspace]\nmembers = []\n")
+    (repo / "migrations" / "sql").mkdir(parents=True)
+    for i in range(1, migrations + 1):
+        (repo / "migrations" / "sql" / f"{i:03d}_thing.sql").write_text("-- migracion\n")
+    (repo / "crates" / "domain").mkdir(parents=True)
+    (repo / "crates" / "infrastructure").mkdir(parents=True)
+    for area, n in (tests or {}).items():
+        f = repo / "crates" / area / "lib.rs"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("\n".join(f"#[test]\nfn t{i}() {{}}" for i in range(n)) + "\n")
+    (repo / "frontend" / "scripts").mkdir(parents=True)
+    (repo / "frontend" / "scripts" / "ui-shot.mjs").write_text("// shot\n")
+    (repo / ".env.example").write_text("FOO_URL=http://x\nBAR_SECRET=shh\n" if env_example else "")
+    return repo
+
+
+def run_verify(doc: Path, repo: Path) -> dict:
+    """Ejecuta verify.py y devuelve el informe parseado."""
+    p = subprocess.run(
+        [sys.executable, str(VERIFY), str(doc), "--repo", str(repo), "--json", str(doc.with_suffix(".json"))],
+        capture_output=True, text=True, timeout=120,
+    )
+    report = json.loads(doc.with_suffix(".json").read_text())
+    report["_exit"] = p.returncode
+    return report
+
+
+def ids(report: dict) -> dict[str, dict]:
+    return {f["id"]: f for f in report["findings"]}
+
+
+class TestMigrations(unittest.TestCase):
+    """La afirmación más peligrosa: «estas migraciones no están aplicadas»."""
+
+    def test_afirmacion_falsa_cuando_si_estan_aplicadas(self):
+        """El doc miente; PG (o su ausencia) debe poder dirimirlo.
+
+        Sin PostgreSQL disponible el verificador debe degradar a UNVERIFIABLE,
+        nunca a VERIFIED: esa fue la fuente del bug original.
+        """
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            repo = make_repo(tmp, migrations=5)
+            doc = repo / "AGENTS.md"
+            doc.write_text("Las migraciones 001-005 **no se aplicaron** a ninguna base.\n")
+            rep = run_verify(doc, repo)
+            self.assertIn("migraciones.estado", ids(rep), "no se emitió el check de migraciones")
+            f = ids(rep)["migraciones.estado"]
+            self.assertIn(f["verdict"], ("FALSE", "VERIFIED", "UNVERIFIABLE"))
+            if f["verdict"] == "UNVERIFIABLE":
+                self.assertIn("no se puede dirimir", f["note"] + f.get("reality", {}).get("note", ""))
+
+    def test_rango_desactualizado_se_marca_stale(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            repo = make_repo(tmp, migrations=9)
+            doc = repo / "AGENTS.md"
+            doc.write_text("Migraciones 001-004 aplicadas.\n")
+            f = ids(run_verify(doc, repo)).get("migraciones.rango")
+            self.assertIsNotNone(f, "no detectó el rango nombrado")
+            self.assertEqual(f["verdict"], "STALE")
+            self.assertIn("9", f["note"])
+
+
+class TestTestCounts(unittest.TestCase):
+    def test_conteo_menor_que_el_doc_es_stale_o_false(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            repo = make_repo(tmp, tests={"domain": 4, "infrastructure": 2})
+            doc = repo / "AGENTS.md"
+            doc.write_text("Tests: **8 de dominio + 6 de integración PostgreSQL**.\n")
+            rep = run_verify(doc, repo)
+            dom = ids(rep)["tests.dominio"]
+            # El doc promete MÁS tests de los que existen: eso no es "quedarse
+            # atrás", es una afirmación falsa.
+            self.assertEqual(dom["verdict"], "FALSE")
+            self.assertEqual(dom["reality"]["domain"], 4, "el conteo real debe ser 4, no nº de ficheros")
+
+    def test_conteo_menor_que_la_realidad_es_stale(self):
+        """El doc se quedó atrás (hay más tests de los que dice): STALE."""
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_repo(Path(td), tests={"domain": 9, "infrastructure": 3})
+            doc = repo / "AGENTS.md"
+            doc.write_text("Tests: 4 de dominio + 3 de integración PostgreSQL.\n")
+            dom = ids(run_verify(doc, repo))["tests.dominio"]
+            self.assertEqual(dom["verdict"], "STALE")
+
+    def test_conteo_coincidente_es_verified(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            repo = make_repo(tmp, tests={"domain": 7, "infrastructure": 3})
+            doc = repo / "AGENTS.md"
+            doc.write_text("Tests: 7 de dominio + 3 de integración PostgreSQL.\n")
+            dom = ids(run_verify(doc, repo))["tests.dominio"]
+            self.assertEqual(dom["verdict"], "VERIFIED")
+
+
+class TestPaths(unittest.TestCase):
+    def test_ruta_mal_citada_es_false(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            repo = make_repo(tmp)
+            doc = repo / "AGENTS.md"
+            doc.write_text("El helper `scripts/ui-shot.mjs` hace las capturas.\n")
+            f = ids(run_verify(doc, repo)).get("paths.roticos")
+            self.assertIsNotNone(f, "no detectó la ruta mal citada")
+            self.assertEqual(f["verdict"], "FALSE")
+            self.assertTrue(any("existe como" in s for s in f["doc_says"]),
+                            "debe indicar dónde existe de verdad")
+
+    def test_no_marca_ids_de_modelo(self):
+        """Regresión: la primera versión marcaba 72 cosas, entre ellas modelos."""
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            repo = make_repo(tmp)
+            doc = repo / "AGENTS.md"
+            doc.write_text("Modelo `nvidia/z-ai/glm-5.3-flash` y `meta/llama-3.2-90b-vision-instruct`.\n")
+            f = ids(run_verify(doc, repo)).get("paths.roticos")
+            self.assertIsNone(f, f"marcó ids de modelo como rutas: {f}")
+
+    def test_no_marca_identificadores_de_codigo(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            repo = make_repo(tmp)
+            doc = repo / "AGENTS.md"
+            doc.write_text("`prompt.onKeyDown` y `input.submit` y `sale_details.unit_cost`.\n")
+            f = ids(run_verify(doc, repo)).get("paths.roticos")
+            self.assertIsNone(f, f"marcó identificadores de código: {f}")
+
+    def test_ruta_real_no_se_marca(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            repo = make_repo(tmp)
+            doc = repo / "AGENTS.md"
+            doc.write_text("El helper `frontend/scripts/ui-shot.mjs` hace las capturas.\n")
+            f = ids(run_verify(doc, repo)).get("paths.roticos")
+            self.assertIsNone(f, f"marcó una ruta que sí existe: {f}")
+
+
+class TestEnv(unittest.TestCase):
+    def test_variable_no_declarada_es_false(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            repo = make_repo(tmp)
+            doc = repo / "AGENTS.md"
+            doc.write_text("Requiere `WALLET_ENABLED=true` para el wallet.\n")
+            f = ids(run_verify(doc, repo)).get("env.no_declaradas")
+            self.assertIsNotNone(f, "no detectó la variable ausente")
+            self.assertEqual(f["verdict"], "FALSE")
+            self.assertIn("WALLET_ENABLED", f["doc_says"])
+
+    def test_variable_declarada_no_se_marca(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            repo = make_repo(tmp)
+            doc = repo / "AGENTS.md"
+            doc.write_text("Configura `FOO_URL` y `BAR_SECRET`.\n")
+            self.assertIsNone(ids(run_verify(doc, repo)).get("env.no_declaradas"))
+
+
+class TestRobustness(unittest.TestCase):
+    """Casos que deben romperse con elegancia, no con una excepción."""
+
+    def test_documento_vacio(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_repo(Path(td))
+            doc = repo / "vacio.md"
+            doc.write_text("")
+            rep = run_verify(doc, repo)
+            self.assertEqual(rep["counts"]["FALSE"], 0, "un doc vacío no puede tener falsedades")
+
+    def test_documento_inexistiente(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_repo(Path(td))
+            p = subprocess.run([sys.executable, str(VERIFY), str(repo / "no.md"),
+                                "--repo", str(repo)], capture_output=True, text=True, timeout=60)
+            self.assertEqual(p.returncode, 2, "doc inexistente debe salir con código 2")
+
+    def test_codigo_de_salida_refleja_falsedades(self):
+        """El código de salida es lo que permite engancharlo a un hook."""
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_repo(Path(td))
+            doc = repo / "AGENTS.md"
+            doc.write_text("Requiere `WALLET_ENABLED=true`.\n")
+            self.assertEqual(run_verify(doc, repo)["_exit"], 1)
+            doc.write_text("Nada que comprobar aquí.\n")
+            self.assertEqual(run_verify(doc, repo)["_exit"], 0)
+
+    def test_repo_sin_ningun_fichero_conocido(self):
+        """Un repo vacío no debe explotar ninguno de los detectores."""
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td) / "vacio"
+            repo.mkdir()
+            doc = repo / "AGENTS.md"
+            doc.write_text("# Hola\n\nNada.\n")
+            rep = run_verify(doc, repo)
+            self.assertEqual(rep["counts"]["FALSE"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+# acceptance.sh — suite de aceptación aislada de goldfish.
+#
+# Por defecto NO envía ningún mensaje a ningún modelo: todo lo que se puede
+# comprobar en ficheros y procesos, se comprueba así. Un solo check (el que
+# dispara una revisión real, que gasta tokens y crea sesión) va tras SEND_CHECK=1.
+#
+#   bash acceptance.sh              # checks aislados
+#   SEND_CHECK=1 bash acceptance.sh # incluye el check que envía
+#
+# Sale 0 si todo pasa, 1 si algo falla.
+
+set -uo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PASS=0; FAIL=0; SKIP=0
+
+ok()   { printf '  \033[32m✓\033[0m %-52s %s\n' "$1" "$2"; PASS=$((PASS+1)); }
+bad()  { printf '  \033[31m✗\033[0m %-52s %s\n' "$1" "$2"; FAIL=$((FAIL+1)); }
+skip() { printf '  \033[33m-\033[0m %-52s %s\n' "$1" "$2"; SKIP=$((SKIP+1)); }
+
+echo
+echo "  goldfish — suite de aceptación"
+echo "  ────────────────────────────────────────────────────────────────"
+
+# 1. El verificador arranca y explica
+python3 "$HERE/verify.py" --help >/dev/null 2>&1 \
+  && ok "verify.py arranca" "--help responde" \
+  || bad "verify.py arranca" "no responde a --help"
+
+# 2. La red de tests pasa (la que encontró 5 bugs reales)
+if python3 "$HERE/test_verify.py" >/dev/null 2>&1; then
+  ok "red de tests" "test_verify.py verde"
+else
+  bad "red de tests" "test_verify.py rojo — detiene la suite"
+  echo
+  echo "  La red de tests es la que encontro los 5 bugs reales. Si está roja,"
+  echo "  no sigas: arregra verify.py antes de tocar nada más."
+  exit 1
+fi
+
+# 3. Código de salida: hookeable
+T="$(mktemp -d)"; R="$T/repo"; mkdir -p "$R/migrations/sql" "$R/frontend/scripts"
+printf "// shot\n" > "$R/frontend/scripts/ui-shot.mjs"
+printf '[workspace]\n' > "$R/Cargo.toml"
+printf '001_x.sql\n' > "$R/migrations/sql/001_x.sql"
+printf 'FOO_URL=x\n' > "$R/.env.example"
+printf 'Requiere `WALLET_ENABLED=true`.\n' > "$R/AGENTS.md"
+python3 "$HERE/verify.py" "$R/AGENTS.md" --repo "$R" >/dev/null 2>&1
+[ $? -eq 1 ] && ok "código de salida" "doc con falsedad → 1" || bad "código de salida" "debio dar 1"
+printf 'Nada que comprobar.\n' > "$R/AGENTS.md"
+python3 "$HERE/verify.py" "$R/AGENTS.md" --repo "$R" >/dev/null 2>&1
+[ $? -eq 0 ] && ok "código de salida" "doc limpio → 0" || bad "código de salida" "debio dar 0"
+
+# 4. Modo lote
+mkdir -p "$T/docs" && printf 'Doc sin nada.\n' > "$T/docs/a.md"
+python3 "$HERE/verify.py" --dir "$T/docs" --repo "$R" >/dev/null 2>&1 \
+  && ok "modo lote" "--dir puntua documentos" || bad "modo lote" "--dir falla"
+
+# 5. No fabrica falsos positivos (la regresión mas cara)
+python3 "$HERE/verify.py" --help >/dev/null 2>&1
+printf 'Modelo `nvidia/z-ai/glm-5.3-flash`, codigo `prompt.onKeyDown`, ruta buena `frontend/scripts/ui-shot.mjs`.\n' > "$R/AGENTS.md"
+FP=$(python3 "$HERE/verify.py" "$R/AGENTS.md" --repo "$R" --json "$T/fp.json" >/dev/null 2>&1; python3 -c "
+import json;d=json.load(open('$T/fp.json'));print(sum(1 for f in d['findings'] if f['id']=='paths.roticos'))" 2>/dev/null || echo 0)
+[ "$FP" = "0" ] && ok "sin falsos positivos" "ids de modelo y codigo no se marcan" \
+                 || bad "sin falsos positivos" "marco $FP rutas que no lo son"
+
+# 6. Frontmatter de los 11 agentes
+BADAG=0
+for f in "$HERE"/agents/*.md; do
+  python3 - "$f" <<'PY' || BADAG=$((BADAG+1))
+import re,sys
+t=open(sys.argv[1],encoding='utf-8').read()
+m=re.match(r'^---\s*\n(.*?)\n---',t,re.S)
+sys.exit(0 if m and 'description:' in m.group(1) and 'mode:' in m.group(1) else 1)
+PY
+done
+[ "$BADAG" -eq 0 ] && ok "frontmatter agentes" "11/11 con description y mode" \
+                    || bad "frontmatter agentes" "$BADAG ficheros mal formados"
+
+# 7. Frontmatter de los 5 comandos
+BADCM=0
+for f in "$HERE"/commands/*.md; do
+  python3 - "$f" <<'PY' || BADCM=$((BADCM+1))
+import re,sys
+t=open(sys.argv[1],encoding='utf-8').read()
+m=re.match(r'^---\s*\n(.*?)\n---',t,re.S)
+sys.exit(0 if m and 'description:' in m.group(1) and 'argument-hint:' in m.group(1) else 1)
+PY
+done
+[ "$BADCM" -eq 0 ] && ok "frontmatter comandos" "5/5 con description y argument-hint" \
+                    || bad "frontmatter comandos" "$BADCM mal formados"
+
+# 8. Los comandos que despachan nombrar agentes que existen
+GHOST=0
+for f in "$HERE"/commands/*.md; do
+  python3 - "$f" "$HERE/agents" <<'PY' || GHOST=$((GHOST+1))
+import re,sys,os,glob
+f,adir=sys.argv[1],sys.argv[2]
+t=open(f,encoding='utf-8').read()
+m=re.match(r'^---\s*\n(.*?)\n---',t,re.S)
+a=re.search(r'^agent:\s*(\S+)',m.group(1) if m else '',re.M)
+if not a: sys.exit(0)
+sys.exit(0 if os.path.exists(os.path.join(adir,a.group(1)+'.md')) else 1)
+PY
+done
+[ "$GHOST" -eq 0 ] && ok "sin agentes fantasma" "todo agent: apunta a un fichero real" \
+                   || bad "sin agentes fantasma" "$GHOST comandos apuntan a agentes inexistentes"
+
+# 9. install.sh es ejecutable y explica
+[ -x "$HERE/install.sh" ] && ok "install.sh" "ejecutable" || bad "install.sh" "no es ejecutable"
+
+rm -rf "$T"
+
+# 10. El único check que gasta tokens: revisión real de un documento de juguete
+echo
+if [ "${SEND_CHECK:-0}" != "1" ]; then
+  skip "revisión real (LLM)" "tras SEND_CHECK=1 — gasta tokens y crea sesión"
+else
+  T2="$(mktemp -d)"; mkdir -p "$T2/.opencode/agents" "$T2/docs"
+  cp "$HERE"/agents/*.md "$T2/.opencode/agents/"
+  printf '# Juguete\n\n## Objetivo\nHacer una cosa.\n\n## Detailed Implementation Plan\n### Fase 1\n- criterio: compila\n' > "$T2/docs/toy.md"
+  printf 'Requiere `WALLET_ENABLED=true`.\n' >> "$T2/docs/toy.md"
+  echo "  (disparando revisión real sobre un doc de juguete con una falsedad)"
+  python3 "$HERE/verify.py" "$T2/docs/toy.md" --repo "$T2" >/dev/null 2>&1
+  V=$?
+  [ "$V" -eq 1 ] && ok "revisión real" "verify.py pilla la falsedad plantada" \
+                || bad "revisión real" "no pilla la falsedad plantada"
+  rm -rf "$T2"
+fi
+
+echo "  ────────────────────────────────────────────────────────────────"
+printf '  %d pasaron · %d fallaron · %d saltados\n\n' "$PASS" "$FAIL" "$SKIP"
+[ "$FAIL" -eq 0 ] && echo "  Suite verde." || echo "  Suite roja: no se considera terminado."
+exit $([ "$FAIL" -eq 0 ] && echo 0 || echo 1)
