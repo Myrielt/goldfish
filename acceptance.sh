@@ -209,9 +209,18 @@ grep -q 'rules.example.json' "$HERE/README.md" || RULESOK=$((RULESOK+1))
 [ "$RULESOK" -eq 0 ] && ok "reglas con peso" "árbitro, verificador, plantilla y documentados" \
                      || bad "reglas con peso" "faltan $RULESOK piezas"
 
+# 19. La compuerta del harness: install.sh debe comprobar subagent_depth.
+#     Sin ella, un repo nuevo instala goldfish y las lentes fallan con
+#     «Subagent depth limit reached (1)» sin que nadie sepa por qué.
+DEPTH=0
+grep -q "subagent_depth" "$HERE/install.sh" || DEPTH=$((DEPTH+1))
+grep -q "config GLOBAL" "$HERE/install.sh" || DEPTH=$((DEPTH+1))
+[ "$DEPTH" -eq 0 ] && ok "compuerta de profundidad" "install.sh comprueba y dice dónde ponerla" \
+                    || bad "compuerta de profundidad" "faltan $DEPTH piezas del guardián"
+
 rm -rf "$T"
 
-# 19. El único check que gasta tokens: revisión real de un documento de juguete
+# 20. El único check que gasta tokens: revisión real de un documento de juguete
 echo
 if [ "${SEND_CHECK:-0}" != "1" ]; then
   skip "revisión real (LLM)" "tras SEND_CHECK=1 — gasta tokens y crea sesión"

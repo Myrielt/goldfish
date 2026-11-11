@@ -93,6 +93,30 @@ Las **excepciones son parte de la regla**, no un parche: se declaran con su
 una excepción y por qué existe. Una regla sin excepciones declaradas acaba
 silenciada a mano, y una silenciada a mano es una regla muerta.
 
+## Requisito único del harness
+
+El sintetizador lanza las lentes como subagente, así que OpenCode necesita
+permitir **un nivel de anidación**:
+
+```jsonc
+// ~/.config/opencode/opencode.json  (config GLOBAL, no de cada proyecto)
+{ "experimental": { "subagent_depth": 2 } }
+```
+
+Va en la global a propósito: es del harness, no del repo. Precedencia de
+OpenCode —sistema > `.opencode/` > proyecto > global— así que un proyecto
+**hereda** el 2 y solo lo declara si quiere otro valor. Un clon nuevo no
+arrastra config local.
+
+Dos detalles medidos:
+
+- Con `subagent_depth: 1` (el default) el despacho falla con
+  «Subagent depth limit reached (1)» y las siete lentes quedan `not run`.
+- `experimental` **no se recarga al guardar** (sí lo hacen agentes, comandos,
+  skills, MCP y plugins). Tras cambiarlo hace falta `opencode service restart`.
+
+`install.sh` comprueba la profundidad al instalar y dice dónde ponerla.
+
 ## Flujo recomendado
 
 ### El camino normal (documento nuevo)

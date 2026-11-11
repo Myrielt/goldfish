@@ -75,6 +75,36 @@ do_install() {
     hr "AVISO" "test_verify.py no pasa aquí; revisa con: python3 $DEST/.goldfish/test_verify.py"
   fi
 
+  # 4b. Compuerta del harness: el sintetizador lanza las lentes como subagente.
+  #     Con subagent_depth=1 (el default) falla el despacho con «Subagent depth
+  #     limit reached (1)». Se comprueba la config global primero y el proyecto
+  #     después: el proyecto solo necesita declararla si quiere un valor distinto.
+  local depth=0 where=""
+  for cfg in "${HOME}/.config/opencode/opencode.json" "$DEST/opencode.json" "$DEST/.opencode/opencode.json"; do
+    if [ -f "$cfg" ]; then
+      d=$(python3 -c "
+import json,sys
+try:
+    print((json.load(open('$cfg')).get('experimental') or {}).get('subagent_depth') or 0)
+except Exception:
+    print(0)" 2>/dev/null || echo 0)
+      if [ "${d:-0}" -gt 0 ]; then depth="$d"; where="$cfg"; fi
+    fi
+  done
+  echo
+  if [ "${depth:-0}" -ge 2 ]; then
+    hr "OK" "subagent_depth=$depth en $where"
+  else
+    hr "AVISO" "falta experimental.subagent_depth>=2"
+    echo "         El sintetizador lanza las lentes como subagente; con el default"
+    echo "         (1) el despacho falla y las siete lentes quedan 'not run'."
+    echo "         Ponlo en la config GLOBAL, no en cada proyecto:"
+    echo "           ~/.config/opencode/opencode.json → \"experimental\": {\"subagent_depth\": 2}"
+    echo "         Un proyecto solo lo declara si quiere otro valor."
+    echo "         'experimental' no se recarga al guardar: hace falta"
+    echo "         'opencode service restart' para que surta efecto."
+  fi
+
   cat <<EOF
 
   ────────────────────────────────────────────────────────────────
