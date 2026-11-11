@@ -184,6 +184,37 @@ class TestPaths(unittest.TestCase):
             f = ids(run_verify(doc, repo)).get("paths.roticos")
             self.assertIsNone(f, f"marcó un paquete npm como ruta rota: {f}")
 
+    def test_no_marca_id_de_modelo_del_provider_opencode(self):
+        """Regresión: el prefijo de proveedor `opencode/` faltaba en la lista.
+
+        Medido sobre el README del propio port: `opencode/deepseek-v4.1-flash-free`
+        se marcaba como ruta inexistente siendo un id de modelo válido. La clase
+        es la de siempre: un FALSE sobre una verdad.
+        """
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_repo(Path(td))
+            doc = repo / "AGENTS.md"
+            doc.write_text("El fallback medido es `opencode/deepseek-v4.1-flash-free`.\n")
+            f = ids(run_verify(doc, repo)).get("paths.roticos")
+            self.assertIsNone(f, f"marcó un id de modelo como ruta rota: {f}")
+
+    def test_no_marca_artefactos_que_el_port_crea_en_el_destino(self):
+        """Regresión medida sobre el README del port (7 rutas, 5 de esta clase).
+
+        El port describe lo que install.sh siembra en el proyecto destino y lo
+        que sus comandos crean al ejecutarse. Auditando la FUENTE no existen, y
+        el documento no afirma que existan ahí. No es deriva.
+        """
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_repo(Path(td))
+            doc = repo / "AGENTS.md"
+            doc.write_text(
+                "Los comandos van a `~/.config/opencode/commands/`, la herramienta a\n"
+                "`.goldfish/` y el diario a `.goldfish/journal.jsonl`; el destilado en\n"
+                "`.goldfish/learned.json`. Los agentes se instalan en `.opencode/agents/`.\n")
+            f = ids(run_verify(doc, repo)).get("paths.roticos")
+            self.assertIsNone(f, f"marcó artefactos de destino como rutas rotas: {f}")
+
 
 class TestRoutes(unittest.TestCase):
     """Las rutas HTTP documentadas:mounted o no."""

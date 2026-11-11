@@ -141,6 +141,11 @@ sin justificación es una opinión con sello.
 | 4 | 🟡 Major | ESCALATE | §Proceso | fuera del repo | depende de una convención verbal | — | pendiente de decisión humana |
 
 Cierra con el delta: `FALSE: N → M` y el número de cambios aplicados.
+```
+
+Columnas obligatorias: **Justificación** (por qué esa categoría) y **Edición
+propuesta** (el reemplazo textual exacto). Sin las dos, la decisión no es
+auditable por nadie que no estuviera en la sesión.
 
 ## Paso 5 — Alimentar el diario (aprendizaje)
 
@@ -172,7 +177,6 @@ Antes de cerrar, mira `.goldfish/learned.json` (regenera con
 Las promociones las aprueba el operador. Una línea en el informe con lo que se
 promovió, lo que se asentó y lo que se retira; si no hay nada que promover, dilo
 en una línea. No inventes reglas desde un solo caso: el umbral existe para eso.
-```
 
 Columnas obligatorias: **Justificación** (por qué esa categoría) y **Edición
 propuesta** (el reemplazo textual exacto). Sin las dos, la decisión no es

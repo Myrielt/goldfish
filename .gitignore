@@ -2,5 +2,11 @@
 __pycache__/
 *.pyc
 
-# informes que genera verify.py en marcha (son artefactos, no fuente)
+# estado de ejecución: diario de aprendizaje y destilado (los genera un ciclo
+# real, no son fuente); tampoco el informe que verify.py emite en marcha
+.goldfish/
 goldfish_verify_report.json
+
+# artefactos de un ciclo real: veredicto e informe de resolución
+goldfish_verdict.md
+goldfish_review_report.md

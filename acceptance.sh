@@ -226,9 +226,32 @@ grep -q "def learn" "$HERE/verify.py" || LEARN=$((LEARN+1))
 [ "$LEARN" -eq 0 ] && ok "ciclo de aprendizaje" "diario, destilado y consumo en la revisión" \
                     || bad "ciclo de aprendizaje" "faltan $LEARN piezas del ciclo"
 
+# 21. Estructura: ninguna cabecera de paso dentro de un bloque de código.
+#     Regresión real: al añadir los Pasos 5 y 6 de /goldfish-resolve se colaron
+#     DENTRO de la valla ```markdown de la plantilla, y se leían como ejemplo
+#     de informe en vez de como instrucciones. Fallo de clase: valla sin cerrar.
+BADSTRUCT=0
+for f in "$HERE"/commands/*.md; do
+  python3 - "$f" <<'PY' || BADSTRUCT=$((BADSTRUCT+1))
+import sys
+lines = open(sys.argv[1], encoding="utf-8").read().split("\n")
+inside = False
+for l in lines:
+    if l.strip().startswith("```"):
+        inside = not inside
+        continue
+    if inside and (l.startswith("## Paso") or l.startswith("## Fase")
+                   or l.startswith("## Compuerta")):
+        sys.exit(1)
+sys.exit(0)
+PY
+done
+[ "$BADSTRUCT" -eq 0 ] && ok "estructura de comandos" "ninguna cabecera de paso dentro de código" \
+                       || bad "estructura de comandos" "$BADSTRUCT ficheros con pasos tragados por una valla"
+
 rm -rf "$T"
 
-# 21. El único check que gasta tokens: revisión real de un documento de juguete
+# 22. El único check que gasta tokens: revisión real de un documento de juguete
 echo
 if [ "${SEND_CHECK:-0}" != "1" ]; then
   skip "revisión real (LLM)" "tras SEND_CHECK=1 — gasta tokens y crea sesión"

@@ -20,7 +20,8 @@ Busca, en este orden, y usa el primero que exista:
 
 1. `<directorio-del-documento>/.goldfish/verify.py`
 2. `<raíz-del-repo>/.goldfish/verify.py`
-3. `/ruta/al/goldfish/verify.py`
+3. El `verify.py` que acompaña a este comando (el repo del port: si este comando
+   se lanzó desde un clon, usa el del **mismo** clon; no inventes una ruta).
 
 Si no hay ninguno, dilo y para: sin verificador no hay medición.
 

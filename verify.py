@@ -397,10 +397,17 @@ def check_paths(repo: Path, doc_text: str) -> list[dict]:
             continue
         if re.match(r"^[a-z0-9-]+(/[a-z0-9.-]+)+$", tok) and "." not in tok.rsplit("/", 1)[-1]:
             continue  # proveedor/modelo o dir/dir: ambiguo
-        if re.match(r"^(nvidia|meta|openai|z-ai|google|azure|bedrock|mistral|anthropic)/", tok):
+        if re.match(r"^(nvidia|meta|openai|opencode|z-ai|google|azure|bedrock|mistral|anthropic)/", tok):
             continue
         if tok.startswith("@") and "/" in tok:
             continue  # paquete npm con scope (@scope/nombre), no es una ruta
+        # Artefactos que el port CREA en el proyecto destino o en tiempo de
+        # ejecución. Auditando la fuente no existen, y el doc no afirma que
+        # existan ahí: describe lo que install.sh siembra. Marcarlos sería un
+        # falso positivo medido (7 rutas, 5 de esta clase).
+        partes = tok.split("/")
+        if partes[0] in (".goldfish", ".opencode"):
+            continue  # artefacto de destino/ejecución, no ruta de la fuente
         if tok.endswith("/"):
             # Referencia a un directorio. Puede vivir fuera del repo (un
             # plugin en ~/.config/opencode/plugins/, por ejemplo). Se comprueban
