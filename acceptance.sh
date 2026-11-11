@@ -161,9 +161,38 @@ done
 [ "$AGENTREFS" -eq 0 ] && ok "referencias resueltas" "todo goldfish-* citado es agente o comando existente" \
                        || bad "referencias resueltas" "$AGENTREFS referencias sin resolver"
 
+# 14. Contrato de traspaso: lo que un comando escribe, el siguiente lo lee.
+#     Este es el fallo que produjo F1 y F2: /goldfish no escribia el veredicto
+#     y /goldfish-resolve no tenia de donde sacar los hechos de la maquina.
+HANDOFF=0
+handoff() { # productor, artefacto, consumidor
+  local prod="$1" art="$2" cons="$3"
+  grep -q "$art" "$HERE/commands/$prod"   || { bad "contrato de traspaso" "$prod no escribe $art"; HANDOFF=$((HANDOFF+1)); }
+  grep -q "$art" "$HERE/commands/$cons"   || { bad "contrato de traspaso" "$cons no lee $art"; HANDOFF=$((HANDOFF+1)); }
+}
+handoff goldfish.md goldfish_verdict.md          goldfish-resolve.md
+handoff goldfish.md goldfish_verify_report.json  goldfish-resolve.md
+handoff goldfish-loop.md goldfish_verdict.md     goldfish-resolve.md
+[ "$HANDOFF" -eq 0 ] && ok "contrato de traspaso" "veredicto y hechos medidos llegan de un comando al siguiente" \
+                     || bad "contrato de traspaso" "$HANDOFF artefactos no atraviesan el traspaso"
+
+# 15. La regla del contador de FALSE no puede exigir que baje siempre:
+#     un PROPOSE FIX que no ataca una fila FALSE no la baja, y el arreglo
+#     es valido igual.
+grep -q "no debe subir" "$HERE/commands/goldfish-resolve.md" \
+  && ok "regla del contador" "no exige que FALSE baje en todo arreglo" \
+  || bad "regla del contador" "sigue exigiendo que FALSE baje siempre"
+
+# 16. La resolucion guarda el razonamiento: sin justificacion, la decision
+#     no es auditable fuera de la sesion.
+grep -q "Justificación" "$HERE/commands/goldfish-resolve.md" \
+  && grep -q "Edición propuesta" "$HERE/commands/goldfish-resolve.md" \
+  && ok "razonamiento persistido" "justificacion y edicion propuesta en el informe" \
+  || bad "razonamiento persistido" "faltan justificacion o edicion propuesta"
+
 rm -rf "$T"
 
-# 14. El único check que gasta tokens: revisión real de un documento de juguete
+# 17. El único check que gasta tokens: revisión real de un documento de juguete
 echo
 if [ "${SEND_CHECK:-0}" != "1" ]; then
   skip "revisión real (LLM)" "tras SEND_CHECK=1 — gasta tokens y crea sesión"

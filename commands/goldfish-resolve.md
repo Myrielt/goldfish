@@ -12,7 +12,13 @@ contexto del Elefante (quien escribió el documento), no en uno fresco.
 ## Entradas
 
 - `TargetFile` — el documento revisado (si no viene, pregunta).
-- `FindingsList` — los hallazgos consolidados (si no viene, pregunta la ruta).
+- `FindingsList` — el veredicto de la revisión. Prefiere `goldfish_verdict.md`
+  (lo que escribe `/goldfish` en su Fase 11: hechos + supervivientes +
+  refutados). Si no existe, acepta un informe de hallazgos suelto y lo dices.
+- `InformeDeterminista` — `goldfish_verify_report.json`, si existe. Sin él no
+  hay con qué contrastar (Paso 2): pídelo o dilo.
+
+Si `FindingsList` no viene, pregunta la ruta. **Una** pregunta.
 
 ## Paso 1 — Clasificar cada hallazgo
 
@@ -34,6 +40,11 @@ Exactamente una categoría por hallazgo:
 * **Una contestación debe ser comprobable.** "Era intencional" no es evidencia. Si
   no puedes citar evidencia que el revisor pudiera leer, usa ESCALATE o PROPOSE
   FIX.
+* **Si el hallazgo no trae ubicación, no lo contestes por falta de evidencia.**
+  Un hallazgo sin ámbito (`file:line` o sección) se resuelve con PROPOSE FIX o
+  ESCALATE, nunca con un CONTEST al que tendrías que inventar la prueba. Si el
+  hallazgo no cita ubicación, **búscala tú** en el documento: el ámbito es
+  localizable.
 * **No añadas contexto para complacer a un revisor.** Añádelo cuando un lector
   humano lo necesite. Si solo lo necesita un subagente de contexto cero, usa
   ESCALATE.
@@ -47,8 +58,29 @@ Exactamente una categoría por hallazgo:
 ## Paso 2 — Comprueba contra la máquina
 
 Antes de proponer nada, compara los hallazgos con las filas `FALSE`/`VERIFIED`
-del informe determinista. Un hallazgo que las contradice está mal: se contesta
-con la fila como prueba.
+de `goldfish_verify_report.json`. Un hallazgo que las contradice está mal: se
+contesta con la fila como prueba.
+
+Si el informe determinista no existe, **no lo inventes**: clasifica con la
+evidencia que tengas y anota en el informe que el contraste con la máquina no se
+pudo hacer.
+
+## Compuerta de aprobación
+
+**Si este comando se invoca en solitario** (no desde `/goldfish-loop`), no
+aplices nada sin que el operador lo apruebe. Muestra la lista de `PROPOSE FIX`
+propuestos y para:
+
+- 0: `aplicar todos los PROPOSE FIX`
+- 1: `aplicar uno a uno, con confirmación` (desglose interactivo)
+- 2: `no aplicar nada; solo el informe`
+- 3: `descartar los ESCALATE y revisar`
+
+Tras la respuesta, **cede el turno con cero herramientas**. El informe del
+Paso 4 se escribe después de aplicar, no antes.
+
+Si vienes de `/goldfish-loop`, su compuerta de aprobación por ronda ya cubre
+esto: no la repitas.
 
 ## Paso 3 — Aplicar, uno a uno, verificando
 
@@ -56,25 +88,45 @@ Por cada `PROPOSE FIX` aprobado:
 
 1. Aplica el cambio.
 2. **Vuelve a verificar inmediatamente**:
-   `python3 <repo>/.goldfish/verify.py "$TargetFile" --json /tmp/g.json`
-   El contador de `FALSE` debe bajar. Si no baja, el arreglo no es un arreglo.
-3. Nunca acumules estado roto: un arreglo que no baja el contador se revierte
-   antes de seguir.
+   `python3 <repo>/.goldfish/verify.py "$TargetFile" --json goldfish_verify_report.json`
+3. **Regla del contador**: el número de `FALSE` **no debe subir**. Si el
+   arreglo atacaba una fila `FALSE` concreta, además **debe bajar**. Un
+   `PROPOSE FIX` sobre un hueco de comprensión o una crítica de diseño no toca
+   ninguna fila `FALSE`: para esos, lo que se verifica es que el contador no
+   sube y que el texto sigue siendo coherente.
+4. Nunca acumules estado roto: un arreglo que **haga subir** el contador se
+   revierte antes de seguir.
 
 ## Paso 4 — Informe
 
-Escribe `goldfish_review_report.md`:
+Escribe `goldfish_review_report.md`. **Guarda el razonamiento**: una categoría
+sin justificación es una opinión con sello.
 
 ```markdown
-| Hallazgo | Severidad | Categoría | Evidencia | Estado |
-|---|---|---|---|---|
-| … | 🟡 Major | PROPOSE FIX | crates/x.rs:120 | aplicado |
-| … | 🔴 Blocker | CONTEST | fichero:símbolo | rechazado por el autor |
-| … | 🟢 Nit | DECLINE | — | registrado |
-| … | 🟡 Major | ESCALATE | fuera del repo | pendiente de decisión humana |
+# Resolución de hallazgos
+
+**Documento:** `[ruta]`  · **Revisión:** `[goldfish_verdict.md]`
+
+## Escalados primero
+(los ESCALATE van aquí arriba: necesitan conocimiento humano, no solo permiso)
+
+| # | Hallazgo | Por qué no se puede decidir con lo que hay en el repo |
+|---|---|---|
+
+## Tabla de resolución
+| # | Severidad | Categoría | Ámbito | Evidencia | Justificación | Edición propuesta | Estado |
+|---|---|---|---|---|---|---|---|
+| 1 | 🟡 Major | PROPOSE FIX | §Riesgos | crates/x.rs:120 | el doc afirma X, el código hace Y | reemplazar «X» por «Y» | aplicado |
+| 2 | 🔴 Blocker | CONTEST | §Rango | crates/x.rs:12 | la tabla real es Z, el doc dice W | — | rechazado por el autor |
+| 3 | 🟢 Nit | DECLINE | §Tono | — | es una manía de estilo | — | registrado |
+| 4 | 🟡 Major | ESCALATE | §Proceso | fuera del repo | depende de una convención verbal | — | pendiente de decisión humana |
+
+Cierra con el delta: `FALSE: N → M` y el número de cambios aplicados.
 ```
 
-Cierra con el delta: `FALSE: N → M`.
+Columnas obligatorias: **Justificación** (por qué esa categoría) y **Edición
+propuesta** (el reemplazo textual exacto). Sin las dos, la decisión no es
+auditable por nadie que no estuviera en la sesión.
 
 ## Prohibiciones
 

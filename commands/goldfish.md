@@ -59,10 +59,14 @@ con `L` = línea de la cabecera `## Detailed Implementation Plan` (o sinónimos:
 ## Fase 0 — Verificación determinista `[+]`
 
 ```bash
-python3 <repo>/.goldfish/verify.py "$TargetFile" --json /tmp/goldfish.json
+python3 <repo>/.goldfish/verify.py "$TargetFile" --json goldfish_verify_report.json
 ```
 
 (o `<ruta-de-goldfish>/verify.py` si la herramienta vive fuera del repo).
+
+**El informe va a un fichero, no a `/tmp`.** Es la entrada que necesitará
+`/goldfish-resolve` en otra sesión: si el JSON muere con la sesión, el paso 2
+del resolver no tiene con qué contrastar.
 
 Clasifica cada afirmación del documento: `FALSE`, `STALE`, `VERIFIED`,
 `UNVERIFIABLE`.
@@ -113,6 +117,36 @@ documento original ni la conversación). Debe derribar cada uno.
 
 Solo los **supervivientes** forman el veredicto final. Los refutados se listan
 aparte con su razón, para que se vea qué se descartó y por qué.
+
+## Fase 11 — Escribir el veredicto `[+]`
+
+**El veredicto va a un fichero.** Sin esto, los supervivientes —la entrada de
+`/goldfish-resolve`— viven solo en el chat y se pierden al cerrar la sesión.
+
+Escribe `goldfish_verdict.md`:
+
+```markdown
+# Veredicto
+
+**Documento:** `[ruta]`  · **Rango:** `[FeatureRange / DetailedRange]`
+
+## Hechos medidos (no se reabren)
+| Veredicto | Afirmación | Realidad | Evidencia |
+|---|---|---|---|
+
+## Supervivientes (para /goldfish-resolve)
+| # | Severidad | Ámbito | Discrepancia | Fundamento |
+|---|---|---|---|---|
+
+## Refutados por el contrainterrogatorio
+| Hallazgo | Por qué cayó |
+|---|---|
+```
+
+Ordena los supervivientes por severidad y **numéralos**: ese número es el
+identificador estable del hallazgo para el resolver.
+
+Luego di solo la ruta y sugiere `/goldfish-resolve goldfish_verdict.md`.
 
 ---
 

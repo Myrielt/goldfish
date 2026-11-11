@@ -170,6 +170,60 @@ class TestPaths(unittest.TestCase):
             f = ids(run_verify(doc, repo)).get("paths.roticos")
             self.assertIsNone(f, f"marcó una ruta que sí existe: {f}")
 
+    def test_no_marca_paquete_npm_con_scope(self):
+        """Regresión: `@opencode/plugin` es un paquete, no una ruta del repo.
+
+        Medido en un run real de /goldfish-loop: el paquete con scope se
+        marcaba como ruta inexistente.
+        """
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            repo = make_repo(tmp)
+            doc = repo / "AGENTS.md"
+            doc.write_text("El plugin importa `@opencode/plugin` y `@solidjs/router`.\n")
+            f = ids(run_verify(doc, repo)).get("paths.roticos")
+            self.assertIsNone(f, f"marcó un paquete npm como ruta rota: {f}")
+
+
+class TestRoutes(unittest.TestCase):
+    """Las rutas HTTP documentadas:mounted o no."""
+
+    def test_ruta_montada_en_scope_no_se_marca_ausente(self):
+        """Regresión grave: el checker comparaba el segmento de la ruta contra
+        una lista de NOMBRES DE FICHERO (mode='l'), no contra las declaraciones
+        de ruta. Resultado: `/api/auth/login` se marcaba FALSE aunque
+        crates/api/src/routes/auth.rs declarase #[post("/login")].
+
+        Un FALSE sobre una verdad es el error más caro de este script.
+        """
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            repo = make_repo(tmp)
+            routes = repo / "crates" / "api" / "src" / "routes"
+            routes.mkdir(parents=True, exist_ok=True)
+            (routes / "auth.rs").write_text('#[post("/login")]\nasync fn login() {}\n')
+            (routes / "mod.rs").write_text('cfg.service(web::scope("/auth"));\n')
+            doc = repo / "AGENTS.md"
+            doc.write_text("El login está en `/api/auth/login`.\n")
+            f = ids(run_verify(doc, repo)).get("rutas")
+            self.assertIsNotNone(f, "no emitió el check de rutas")
+            self.assertEqual(f["verdict"], "VERIFIED",
+                             f"marcó una ruta montada como ausente: {f}")
+            self.assertNotIn("/api/auth/login", f["reality"]["ausentes"],
+                             "una ruta existente no debe listarse como ausente")
+            self.assertIn("/api/auth/login", f["reality"]["encontradas"])
+
+    def test_ruta_inexistente_se_marca(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            repo = make_repo(tmp)
+            doc = repo / "AGENTS.md"
+            doc.write_text("Consulta `/api/no-existe/este` para el reporte.\n")
+            f = ids(run_verify(doc, repo)).get("rutas")
+            self.assertIsNotNone(f)
+            self.assertEqual(f["verdict"], "FALSE")
+            self.assertIn("/api/no-existe/este", f["doc_says"])
+
 
 class TestEnv(unittest.TestCase):
     def test_variable_no_declarada_es_false(self):

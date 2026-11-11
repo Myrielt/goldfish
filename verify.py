@@ -398,6 +398,25 @@ def check_paths(repo: Path, doc_text: str) -> list[dict]:
             continue  # proveedor/modelo o dir/dir: ambiguo
         if re.match(r"^(nvidia|meta|openai|z-ai|google|azure|bedrock|mistral|anthropic)/", tok):
             continue
+        if tok.startswith("@") and "/" in tok:
+            continue  # paquete npm con scope (@scope/nombre), no es una ruta
+        if tok.endswith("/"):
+            # Referencia a un directorio. Puede vivir fuera del repo (un
+            # plugin en ~/.config/opencode/plugins/, por ejemplo). Se comprueban
+            # SOLO ubicaciones concretas: recorrer ~/.config/opencode entero
+            # con rglob cuelga el verificador (node_modules, skills-library).
+            nombre = tok.rstrip("/").rsplit("/", 1)[-1]
+            candidatos = [
+                repo / "plugins" / nombre, repo / ".opencode" / "plugins" / nombre,
+                repo / ".opencode" / "agents" / nombre, repo / ".opencode" / "commands" / nombre,
+                repo / ".claude" / "agents" / nombre, repo / "agents" / nombre,
+                Path.home() / ".config" / "opencode" / "plugins" / nombre,
+                Path.home() / ".config" / "opencode" / "commands" / nombre,
+                Path.home() / ".config" / "opencode" / "skills" / nombre,
+                Path.home() / ".config" / "opencode" / "agents" / nombre,
+            ]
+            if any(c.is_dir() for c in candidatos):
+                continue
 
         target = Path(os.path.expanduser(tok)) if home else repo / tok
         if target.exists():
@@ -456,14 +475,26 @@ def check_routes(repo: Path, doc_text: str) -> list[dict]:
     if not named:
         return out
     src = [repo / d for d in SRC_DIRS if (repo / d).exists()]
-    body = "\n".join(_rg(r"#\[(get|post|put|delete|patch)\(|\.(get|post|put|delete)\(|@app\.route", src, limit=600))
+    # mode="n": las LÍNEAS que declaran rutas, no los nombres de fichero.
+    # Con mode="l" (defecto anterior) se comparaba el segmento de la ruta
+    # contra una lista de rutas de fichero: "/api/auth/login" se marcaba
+    # ausente aunque crates/api/src/routes/auth.rs:34 declare
+    # #[post("/login")]. Un FALSE sobre una verdad es el error más caro
+    # que puede tener este script.
+    body = "\n".join(_rg(r"#\[(get|post|put|delete|patch)\(|\.(get|post|put|delete)\(|@app\.route", src, mode="n", limit=2000))
     missing = [r for r in sorted(named) if r.rstrip("/").rsplit("/", 1)[-1].strip("{}") not in body]
     out.append({
         "id": "rutas",
         "claim": f"{len(missing)} rutas citadas no aparecen en el código" if missing
                  else f"{len(named)} rutas citadas existen en el código",
         "doc_says": missing if missing else sorted(named),
-        "reality": {"encontradas": sorted(named - set(missing))},
+        # `doc_says` cambia de significado según el veredicto (las que faltan
+        # o las que existen). `reality` lo deja siempre explícito.
+        "reality": {
+            "encontradas": sorted(named - set(missing)),
+            "ausentes": missing,
+            "total_citadas": len(named),
+        },
         "verdict": "FALSE" if missing else "VERIFIED",
         "note": "comprobar si se renombraron o nunca se montaron" if missing else "",
     })

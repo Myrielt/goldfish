@@ -80,6 +80,12 @@ El revisor `goldfish-codebase-details` es el que contrasta las afirmaciones
 con el código real (`file:line`). Es el único que puede cerrar una afirmación
 `UNVERIFIABLE` de la Fase 0: si dice que el símbolo no existe, cierra.
 
+**Artefacto de la ronda**: tras el contrainterrogatorio, escribe
+`goldfish_verdict.md` con el mismo formato que la Fase 11 de `/goldfish`:
+hechos medidos + supervivientes numerados + refutados con su razón. Es lo que
+consume `/goldfish-resolve`. Sin ese fichero, la ronda no puede pasar a la
+fase de resolución en otra sesión.
+
 ## Paso 3 — Consolidar y contrastar con el estado
 
 El sintetizador produce `consolidated_review_report.md` de la ronda. Antes de

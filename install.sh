@@ -155,6 +155,9 @@ do_doctor() {
     # archivos extra: copias de versiones anteriores que la fuente ya no tiene.
     # En .opencode/agents/ el proyecto puede tener agentes propios: solo cuenta
     # como extra lo que empieza por goldfish (basura nuestra, no del anfitrión).
+    # En .goldfish/ el loop escribe loop_state.json en tiempo de ejecución:
+    # eso es estado, no deriva.
+    RUNTIME=("loop_state.json")
     for d in "$p/.opencode/agents" "$p/.goldfish" "$p/.goldfish/standards"; do
       [ -d "$d" ] || continue
       for f in "$d"/*; do
@@ -167,7 +170,9 @@ do_doctor() {
           */standards) src="$SRC/standards/$b" ;;
           *) src="$SRC/$b" ;;
         esac
-        [ -f "$src" ] || { hr "EXTRA" "${f#$p/} (no está en la fuente)"; bad=$((bad+1)); }
+        [ -f "$src" ] && continue
+        case " ${RUNTIME[*]} " in *" $b "*) hr "runtime" "${f#$p/} (estado de ejecución, no deriva)"; continue ;; esac
+        hr "EXTRA" "${f#$p/} (no está en la fuente)"; bad=$((bad+1))
       done
     done
   done
