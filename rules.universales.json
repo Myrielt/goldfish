@@ -1,0 +1,47 @@
+{
+  "_comentario": "Reglas universales del port con su peso por defecto. No son del proyecto: son las que hacen que su salida sea fiable. Un proyecto puede ENDURECER el peso libremente; DEBILITARLO exige un 'por que' explicito y queda reportado.",
+  "reglas": [
+    {
+      "id": "medir-antes-de-opinar",
+      "peso": "blocking",
+      "enunciado": "Lo comprobable se mide con verify.py antes de despachar ninguna lente. Ningun revisor discute una fila FALSE.",
+      "fuente": "commands/goldfish.md — Fase 0"
+    },
+    {
+      "id": "revisor-caido-es-not-run",
+      "peso": "blocking",
+      "enunciado": "Un revisor que falla, caduca o devuelve vacio es 'not run'. Nunca 'reviso y no encontro nada'.",
+      "fuente": "commands/goldfish.md — Paso 4 · agents/goldfish-synthesizer.md"
+    },
+    {
+      "id": "no-aplicar-sin-aprobacion",
+      "peso": "blocking",
+      "enunciado": "Ningun cambio se aplica sin aprobacion del operador, en la revision ni en el loop.",
+      "fuente": "commands/goldfish-resolve.md — Compuerta · commands/goldfish-loop.md — Paso 6"
+    },
+    {
+      "id": "veredicto-a-fichero",
+      "peso": "blocking",
+      "enunciado": "El veredicto final y los hechos medidos se escriben a fichero. Lo que solo vive en el chat no existe para el paso siguiente.",
+      "fuente": "commands/goldfish.md — Fase 11"
+    },
+    {
+      "id": "fuente-unica",
+      "peso": "blocking",
+      "enunciado": "El repo del port es la unica fuente. Las copias instaladas son derivadas: no se editan a mano.",
+      "fuente": "README.md — Mapa"
+    },
+    {
+      "id": "artefacto-primero",
+      "peso": "major",
+      "enunciado": "Un artefacto por entrega. Nada de volcar informes, borradores ni JSON crudo en el chat.",
+      "fuente": "commands/goldfish.md — Paso 4 · commands/goldfish-verify.md — Paso 3"
+    },
+    {
+      "id": "sin-lisonja",
+      "peso": "major",
+      "enunciado": "Sin adjetivos promocionales, sin adverbios decorativos, sin disculpas. Critica primero.",
+      "fuente": "commands/goldfish.md — Prohibiciones"
+    }
+  ]
+}

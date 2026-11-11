@@ -1,7 +1,7 @@
 ---
 description: Crítico de Diseño. Audita la decisión de diseño contra el Estándar de Especificación de Feature: foco en el problema, la Regla de las Alternativas, riesgos y límites explícitos, y requisitos concretos.
 mode: subagent
-model: nvidia/nvidia/nemotron-3-ultra-550b-a55b
+model: nvidia/stepfun-ai/step-5-preview
 temperature: 0.2
 permission:
   read: allow

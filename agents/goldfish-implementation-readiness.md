@@ -1,7 +1,7 @@
 ---
 description: Probador de Disposición para Implementación. Aplica la Regla de Decisión Cero y el estándar de disposición: ¿puede un ingeniero construir esto sin preguntar nada? Detecta ambigüedades que producirán dos códigos distintos.
 mode: subagent
-model: nvidia/nvidia/nemotron-3-ultra-550b-a55b
+model: nvidia/stepfun-ai/step-5-preview
 temperature: 0.2
 permission:
   read: allow

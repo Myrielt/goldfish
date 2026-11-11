@@ -1,0 +1,6 @@
+# bytecode de depuración (verify.py se carga como módulo desde tests y diagnósticos)
+__pycache__/
+*.pyc
+
+# informes que genera verify.py en marcha (son artefactos, no fuente)
+goldfish_verify_report.json

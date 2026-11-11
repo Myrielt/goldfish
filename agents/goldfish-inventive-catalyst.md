@@ -1,7 +1,7 @@
 ---
 description: Catalizador Inventivo. Genera contrapartes creativas: qué NO está viendo el autor, enfoques alternativos y riesgos de segunda derivada. Lente de disidencia productiva del patrón Elefante/Pez.
 mode: subagent
-model: nvidia/nvidia/nemotron-3-ultra-550b-a55b
+model: nvidia/stepfun-ai/step-5-preview
 temperature: 0.4
 permission:
   read: allow

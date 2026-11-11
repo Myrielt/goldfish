@@ -1,7 +1,7 @@
 ---
 description: Revisor de Estilo. Persigue la prosa llana: sin adjetivos promocionales, sin adverbios decorativos, sin disculpas, sin lisonja. Lente de escritura del patrón Elefante/Pez.
 mode: subagent
-model: nvidia/nvidia/nemotron-3-ultra-550b-a55b
+model: nvidia/stepfun-ai/step-5-preview
 temperature: 0.2
 permission:
   read: allow

@@ -1,7 +1,7 @@
 ---
 description: Contrainterrogador Adversarial. Recibe SOLO los hallazgos consolidados (nunca el documento original ni la conversación) y debe refutar cada uno antes de que llegue al operador. Supervivientes = los que de verdad importan. Extensión propia del patrón Elefante/Pez: EGM no tiene contrainterrogatorio.
 mode: subagent
-model: nvidia/nvidia/nemotron-3-ultra-550b-a55b
+model: nvidia/stepfun-ai/step-5-preview
 temperature: 0.3
 permission:
   read: allow

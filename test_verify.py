@@ -320,6 +320,75 @@ class TestRules(unittest.TestCase):
                              "sin goldfish.rules.json no debe emitir nada")
 
 
+class TestRuleWeights(unittest.TestCase):
+    """El peso es una propiedad de la regla EN UN PROYECTO.
+
+    Las reglas universales del port tienen peso por defecto. Endurecerlas es
+    libre; debilitarlas se reporta siempre, con o sin justificación.
+    """
+
+    def test_endurecer_una_universal_es_libre_y_se_ve(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_repo(Path(td))
+            (repo / "goldfish.rules.json").write_text(json.dumps({"rules": [
+                {"id": "sin-lisonja", "weight": "blocking"}]}))
+            doc = repo / "AGENTS.md"
+            doc.write_text("Nada.\n")
+            rep = run_verify(doc, repo)
+            self.assertEqual(rep["counts"]["FALSE"], 0, "endurecer no debe romper nada")
+            r = [f for f in rep["findings"] if f["id"] == "rules.sin-lisonja"]
+            self.assertEqual(r, [], "endurecer no es un hallazgo")
+
+    def test_debilitar_una_universal_se_reporta(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_repo(Path(td))
+            (repo / "goldfish.rules.json").write_text(json.dumps({"rules": [
+                {"id": "fuente-unica", "weight": "nit", "por_que": "aquí sí se editan las copias"}]}))
+            doc = repo / "AGENTS.md"
+            doc.write_text("Nada.\n")
+            f = ids(run_verify(doc, repo)).get("rules.fuente-unica")
+            self.assertIsNotNone(f, "debilitar una universal debe reportarse")
+            self.assertEqual(f["verdict"], "FALSE")
+            self.assertIn("aquí sí se editan", f["note"], "el porqué debe viajar con el hallazgo")
+
+    def test_debilitar_sin_justificar_se_dice(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_repo(Path(td))
+            (repo / "goldfish.rules.json").write_text(json.dumps({"rules": [
+                {"id": "fuente-unica", "weight": "nit"}]}))
+            doc = repo / "AGENTS.md"
+            doc.write_text("Nada.\n")
+            f = ids(run_verify(doc, repo)).get("rules.fuente-unica")
+            self.assertIsNotNone(f)
+            self.assertIn("sin justificación", f["note"])
+
+    def test_registro_efectivo_mezcla_universales_y_de_proyecto(self):
+        import subprocess, sys
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_repo(Path(td))
+            (repo / "goldfish.rules.json").write_text(json.dumps({"rules": [
+                {"id": "regla-mia", "weight": "blocking", "statement": "la mía"}]}))
+            p = subprocess.run([sys.executable, str(VERIFY), "--rules", "--repo", str(repo)],
+                               capture_output=True, text=True, timeout=60)
+            self.assertIn("regla-mia", p.stdout)
+            self.assertIn("fuente-unica", p.stdout)
+            self.assertIn("universal", p.stdout)
+            self.assertIn("proyecto", p.stdout)
+
+    def test_regla_de_proyecto_no_pisa_universal_con_el_mismo_id(self):
+        """Una regla propia con el id de una universal la reinterpreta: eso se ve."""
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_repo(Path(td))
+            (repo / "goldfish.rules.json").write_text(json.dumps({"rules": [
+                {"id": "medir-antes-de-opinar", "weight": "nit",
+                 "por_que": "aquí medimos solo los lunes"}]}))
+            doc = repo / "AGENTS.md"
+            doc.write_text("Nada.\n")
+            f = ids(run_verify(doc, repo)).get("rules.medir-antes-de-opinar")
+            self.assertIsNotNone(f, "debilitar la regla que más protege es reportable")
+            self.assertEqual(f["verdict"], "FALSE")
+
+
 class TestEnv(unittest.TestCase):
     def test_variable_no_declarada_es_false(self):
         with tempfile.TemporaryDirectory() as td:

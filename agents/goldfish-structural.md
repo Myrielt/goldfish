@@ -1,7 +1,7 @@
 ---
 description: Validador Estructural. Comprueba jerarquía de cabeceras, plantilla obligatoria y formato markdown del documento. Lente rígida del patrón Elefante/Pez.
 mode: subagent
-model: nvidia/nvidia/nemotron-3-ultra-550b-a55b
+model: nvidia/stepfun-ai/step-5-preview
 temperature: 0.1
 permission:
   read: allow

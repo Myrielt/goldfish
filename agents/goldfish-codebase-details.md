@@ -1,7 +1,7 @@
 ---
 description: Verificador de Coincidencia con el Código. Contrasta cada fichero, símbolo, endpoint y campo que el documento nombra contra el estado REAL del repo, con file:line. Detecta deriva doc↔código.
 mode: subagent
-model: nvidia/nvidia/nemotron-3-ultra-550b-a55b
+model: nvidia/stepfun-ai/step-5-preview
 temperature: 0.1
 permission:
   read: allow

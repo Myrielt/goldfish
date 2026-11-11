@@ -1,7 +1,7 @@
 ---
 description: Arquitecto Escéptico (Zoom Out). Impone simplicidad, YAGNI y reutilización sobre el código existente. Revisa el documento completo desde altura, sin detalles de implementación. Lente del patrón Elefante/Pez.
 mode: subagent
-model: nvidia/nvidia/nemotron-3-ultra-550b-a55b
+model: nvidia/stepfun-ai/step-5-preview
 temperature: 0.1
 permission:
   read: allow

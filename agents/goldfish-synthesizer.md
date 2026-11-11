@@ -1,7 +1,7 @@
 ---
 description: Compilador de enjambre. Coordina varios revisores Goldfish en paralelo, deduplica hallazgos, los agrupa por severidad y escribe el informe consolidado. Úsalo internamente por /goldfish; no lo llames suelto.
 mode: subagent
-model: nvidia/nvidia/nemotron-3-ultra-550b-a55b
+model: nvidia/stepfun-ai/step-5-preview
 temperature: 0.1
 permission:
   read: allow

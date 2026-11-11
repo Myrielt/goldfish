@@ -535,6 +535,66 @@ def load_project_rules(repo: Path) -> list[dict]:
     return []
 
 
+UNIVERSAL_FILE = Path(__file__).resolve().parent / "rules.universales.json"
+
+
+def load_universal_rules() -> list[dict]:
+    """Las reglas del propio port, con su peso por defecto.
+
+    Están declaradas en un fichero, no en prosa dentro de los comandos: así un
+    proyecto puede endurecerlas o debilitarlas de forma explícita, y el
+    resultado se puede listar (modo --rules).
+    """
+    if not UNIVERSAL_FILE.is_file():
+        return []
+    try:
+        data = json.loads(UNIVERSAL_FILE.read_text())
+    except (OSError, json.JSONDecodeError):
+        return []
+    rules = data.get("reglas") if isinstance(data, dict) else data
+    return [r for r in rules if isinstance(r, dict)] if isinstance(rules, list) else []
+
+
+WEIGHT_RANK = {"nit": 0, "major": 1, "blocking": 2}
+
+
+def effective_rules(repo: Path) -> tuple[list[dict], list[dict]]:
+    """Devuelve (registro efectivo, overrides que DEBILITAN una regla).
+
+    Endurecer el peso de una regla universal es libre.
+    Debilitarlo exige `por_que` y se reporta como hallazgo: una regla que
+    protege la fiabilidad de la revisión no se baja en silencio.
+    """
+    project = {str(r.get("id")): r for r in load_project_rules(repo) if r.get("id")}
+    effective: list[dict] = []
+    debilitados: list[dict] = []
+    for uni in load_universal_rules():
+        uid = str(uni.get("id"))
+        local = project.pop(uid, None)
+        if not local:
+            effective.append({**uni, "origen": "universal"})
+            continue
+        w_local = str(local.get("weight", uni.get("peso", "major")))
+        w_uni = str(uni.get("peso", "major"))
+        if WEIGHT_RANK.get(w_local, 1) < WEIGHT_RANK.get(w_uni, 1):
+            debilitados.append({
+                "id": f"rules.{uid}",
+                "claim": f"el proyecto DEBILITA la regla universal '{uid}': {w_uni} → {w_local}",
+                "doc_says": [],
+                "reality": {"statement": str(uni.get("enunciado", "")), "weight": w_local},
+                "verdict": "FALSE",
+                "note": str(local.get("por_que", "") or "sin justificación declarada"),
+            })
+            effective.append({**uni, "peso": w_local,
+                             "origen": f"universal (debilitada: {local.get('por_que') or 'sin por_qué'})"})
+        else:
+            effective.append({**uni, "peso": w_local, "origen": "universal (endurecida por el proyecto)"})
+    # las reglas propias del proyecto que no pisan ninguna universal
+    for rid, r in project.items():
+        effective.append({**r, "peso": r.get("weight", r.get("peso", "major")), "origen": "proyecto"})
+    return effective, debilitados
+
+
 def check_project_rules(repo: Path, doc_text: str) -> list[dict]:
     """Reglas del proyecto: las que tienen `check` se miden contra el repo.
 
@@ -610,7 +670,8 @@ CHECKS = (check_migrations, check_tests, check_not_implemented, check_routes, ch
 
 def verify(doc: Path, repo: Path) -> dict:
     text = doc.read_text(errors="replace")
-    findings: list[dict] = [f for chk in CHECKS for f in chk(repo, text)]
+    _, debilitados = effective_rules(repo)
+    findings: list[dict] = [f for chk in CHECKS for f in chk(repo, text)] + debilitados
     rank = {"FALSE": 0, "STALE": 1, "VERIFIED": 2, "UNVERIFIABLE": 3}
     findings.sort(key=lambda f: (rank.get(f["verdict"], 9), f["id"]))
     counts = {v: sum(1 for f in findings if f["verdict"] == v)
@@ -644,9 +705,23 @@ def main() -> int:
     ap.add_argument("--repo", type=Path, default=Path.cwd(), help="raíz del repo (default: cwd)")
     ap.add_argument("--dir", type=Path, default=None, help="verificar una carpeta entera de markdown")
     ap.add_argument("--json", type=Path, default=None, help="escribir informe JSON")
+    ap.add_argument("--rules", action="store_true",
+                    help="listar el registro efectivo de reglas (universales + del proyecto) con su peso")
     args = ap.parse_args()
 
     repo = args.repo.resolve()
+    if args.rules:
+        efectivas, _ = effective_rules(repo)
+        print(f"\n  registro efectivo de reglas — {repo}")
+        print("  " + "─" * 76)
+        print(f"  {'peso':10s} {'id':32s} {'origen':38s}")
+        print("  " + "─" * 76)
+        for r in sorted(efectivas, key=lambda x: -WEIGHT_RANK.get(str(x.get("peso")), 1)):
+            print(f"  {str(r.get('peso')):10s} {str(r.get('id'))[:32]:32s} {str(r.get('origen'))[:38]:38s}")
+        print("  " + "─" * 76)
+        print(f"  {len(efectivas)} reglas · {sum(1 for r in efectivas if str(r.get('peso'))=='blocking')} blocking")
+        return 0
+
     if args.dir:
         docs = sorted(p for p in args.dir.rglob("*.md") if "node_modules" not in p.parts)
         if not docs:

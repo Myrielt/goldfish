@@ -1,7 +1,7 @@
 ---
 description: Lector Naive (Comprehension). Audita que el documento se entienda solo, sin conocimiento institucional no declarado. Su técnica distintiva es el PARAFRASO OBLIGATORIO: si no puede parafrasear una sección, esa sección es un Blocker.
 mode: subagent
-model: nvidia/nvidia/nemotron-3-ultra-550b-a55b
+model: nvidia/stepfun-ai/step-5-preview
 temperature: 0.1
 permission:
   read: allow
