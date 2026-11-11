@@ -42,22 +42,59 @@ los lee de ahí. Eso son **destinos**, no fuentes: ningún fichero de esos tres
 | `standards/` (5) | Zoom Out, Feature Spec, Implementation Readiness, Re-Implementation, Heilmeier. |
 | `install.sh` | Instala, desinstala y **verifica** (`doctor`) en los tres destinos. |
 
-## Uso
+## Flujo recomendado
 
-```bash
-# hechos, gratis, al instante
-python3 verify.py <documento>
-python3 verify.py --dir <directorio>      # deriva en lote
+### El camino normal (documento nuevo)
 
-# el flujo completo (dentro de OpenCode, con los agentes instalados)
-/goldfish <documento>        revisión: hechos + 5 fases + refutación
-/goldfish-loop <documento>    ciclo de rondas hasta que el documento converja
-/goldfish-drift <dir>        deriva doc ↔ código en lote
-/goldfish-bootstrap <dir>    cobertura documental de un árbol de directorios
-/goldfish-draft "<tema>"     redactar una especificación
-/goldfish-resolve <informe>  resolver hallazgos
-/goldfish-brainstorm <idea>  atacar la idea antes de escribirla
-```
+1. **`/goldfish-brainstorm "<idea>"`** — solo si la idea aún no está clara.
+   Deja `concepts_brief.md`.
+2. **`/goldfish-draft "<tema>"`** — redacta desde el código y para en cada
+   sección. Deja `docs/designs/<tema>.md`.
+3. **`python3 .goldfish/verify.py docs/designs/<tema>.md`** — **gratis e
+   instantáneo**. Lee las filas `FALSE` y `STALE` y corrige lo que sea falso
+   *antes* de gastar un solo token en la revisión. Es el paso que más valor da
+   por euro.
+4. **`/goldfish docs/designs/<tema>.md`** — la revisión completa: 5 fases con
+   revisores en contexto fresco, más el contrainterrogatorio. Deja
+   `goldfish_verdict.md` (supervivientes + refutados) y
+   `goldfish_verify_report.json` (los hechos medidos).
+5. **`/goldfish-resolve goldfish_verdict.md`** — arbitraje y aplicación de lo
+   que apruebes. Deja `goldfish_review_report.md` con la justificación de cada
+   decisión.
+6. **Repite 4–5** hasta que no queden hallazgos. A mano, o con
+   **`/goldfish-loop docs/designs/<tema>.md`**, que hace el ciclo por ti y se
+   detiene cuando converge.
+
+### Qué usar según qué quieras
+
+| Quiero… | Comando | Artefacto |
+|---|---|---|
+| Atacar una idea antes de escribirla | `/goldfish-brainstorm` | `concepts_brief.md` |
+| Redactar una especificación | `/goldfish-draft` | `docs/designs/<tema>.md` |
+| Revisar un documento | `/goldfish` | `goldfish_verdict.md` |
+| Aplicar y justificar hallazgos | `/goldfish-resolve` | `goldfish_review_report.md` |
+| Afinar hasta que converja | `/goldfish-loop` | `goldfish_loop_report.md` |
+| Detectar deriva docs↔código en un directorio | `/goldfish-drift` | `{YYYY-MM-DD}_DRIFT_REPORT.md` |
+| Auditar qué directorios carecen de documentación | `/goldfish-bootstrap` | `goldfish_bootstrap_report.md` |
+
+### La regla que ordena todo
+
+**Primero los hechos, luego el criterio.** `verify.py` mide en segundos y no
+cuesta tokens: si el doc afirma algo falso, ningún revisor con contexto fresco
+va a dártelo mejor que la máquina. Los revisores aportan lo que la máquina no
+puede ver (ambigüedades, supuestos no dichos, riesgos de diseño) y el
+contrainterrogatorio descarta lo que no se sostiene. En ese orden, cada capa
+paga.
+
+### Dos avisos honestos
+
+- **`/goldfish-loop` es un acelerador, no un adorno**: su convergencia (dos
+  rondas limpias) aún no se ha probado de extremo a extremo — la única ronda
+  ejecutada murió a mitad porque el proveedor `nvidia` fallaba. Si el proveedor
+  está degradado, haz el ciclo 4–5 a mano.
+- **Las lentes corren sobre modelos `nvidia`**. Cuando un proveedor degrada, el
+  fallback medido es `opencode/deepseek-v4.1-flash-free`; los revisores que
+  fallan quedan como `not run` en el informe, nunca como "no encontré nada".
 
 ## Instalación
 

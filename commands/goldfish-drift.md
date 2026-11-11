@@ -54,7 +54,8 @@ Un único informe, formato estricto:
 - o: Sin deriva detectada
 ```
 
-Guárdalo como `{YYYY-MM-DD}_DRIFT_REPORT.md` en el directorio de artefactos.
+Guárdalo como `{YYYY-MM-DD}_DRIFT_REPORT.md` en el directorio de trabajo (donde
+está el documento que auditas), no en `/tmp`: es un artefacto para el operador.
 
 ## Guías
 
