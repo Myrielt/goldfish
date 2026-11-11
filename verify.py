@@ -28,6 +28,7 @@ Sin dependencias externas. Corre en segundos. No gasta tokens.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import os
 import re
@@ -501,7 +502,110 @@ def check_routes(repo: Path, doc_text: str) -> list[dict]:
     return out
 
 
-CHECKS = (check_migrations, check_tests, check_not_implemented, check_routes, check_env, check_paths)
+# --------------------------------------------------------------------------- reglas
+
+RULES_FILES = ("goldfish.rules.json", ".goldfish/rules.json")
+WEIGHTS = ("blocking", "major", "nit")
+
+
+def _glob_match(rel: str, pattern: str) -> bool:
+    """Glob a regex, versión justa: `**` cruza directorios, `*` no."""
+    rx = []
+    for part in re.split(r"(\*\*)", pattern):
+        if part == "**":
+            rx.append(".*")
+        else:
+            rx.append(re.escape(part).replace(r"\*", "[^/]*").replace(r"\?", "."))
+    return re.fullmatch("".join(rx), rel) is not None
+
+
+def load_project_rules(repo: Path) -> list[dict]:
+    """Reglas del proyecto con peso. JSON (sin dependencias) y versionadas:
+    viven en la raíz del repo, no en `.goldfish/` (que es estado local)."""
+    for name in RULES_FILES:
+        p = repo / name
+        if not p.is_file():
+            continue
+        try:
+            data = json.loads(p.read_text())
+        except (OSError, json.JSONDecodeError):
+            return []
+        rules = data.get("rules") if isinstance(data, dict) else data
+        return [r for r in rules if isinstance(r, dict)] if isinstance(rules, list) else []
+    return []
+
+
+def check_project_rules(repo: Path, doc_text: str) -> list[dict]:
+    """Reglas del proyecto: las que tienen `check` se miden contra el repo.
+
+    El peso importa para el arbitraje: una regla `blocking` no se puede
+    descartar como un Nit (ver commands/goldfish-resolve.md).
+    """
+    rules = load_project_rules(repo)
+    if not rules:
+        return []
+    out: list[dict] = []
+    respetadas = 0
+    for rule in rules:
+        rid = str(rule.get("id", "regla"))
+        weight = str(rule.get("weight", "major"))
+        if weight not in WEIGHTS:
+            weight = "major"
+        chk = rule.get("check")
+        if not isinstance(chk, dict):
+            continue  # regla de criterio: la juzgan las lentes, no la máquina
+        ctype = chk.get("type")
+        excepts = {str(e.get("path")) for e in rule.get("exceptions", []) if isinstance(e, dict)}
+        exclude = [str(g) for g in chk.get("exclude", [])]
+        hits: list[str] = []
+        if ctype == "forbidden":
+            pattern = str(chk.get("pattern", ""))
+            dirs = [repo / str(d) for d in chk.get("paths", []) if (repo / str(d)).exists()]
+            if not pattern or not dirs:
+                continue
+            for ln in _rg(pattern, dirs, mode="n", limit=1000):
+                f = ln.split(":", 1)[0]
+                rel = os.path.relpath(f, repo)
+                if rel in excepts:
+                    continue
+                if any(_glob_match(rel, g) for g in exclude):
+                    continue
+                hits.append(ln)
+        elif ctype == "forbidden_path":
+            for rel in chk.get("paths", []):
+                if (repo / str(rel)).exists():
+                    hits.append(str(rel))
+        else:
+            continue
+        if hits:
+            out.append({
+                "id": f"rules.{rid}",
+                "claim": f"la regla '{rid}' (peso {weight}) se incumple en {len(hits)} sitio(s)",
+                "doc_says": hits,
+                "reality": {
+                    "statement": str(rule.get("statement", "")),
+                    "weight": weight,
+                    "excepciones": sorted(excepts),
+                },
+                "verdict": "FALSE",
+                "note": "regla del proyecto; con peso blocking no se puede descartar como Nit",
+            })
+        else:
+            respetadas += 1
+    if respetadas and not out:
+        out.append({
+            "id": "rules.respetadas",
+            "claim": f"{respetadas} regla(s) de proyecto con check se respetan",
+            "doc_says": [],
+            "reality": {"reglas": respetadas},
+            "verdict": "VERIFIED",
+            "note": "",
+        })
+    return out
+
+
+CHECKS = (check_migrations, check_tests, check_not_implemented, check_routes, check_env,
+          check_paths, check_project_rules)
 
 
 def verify(doc: Path, repo: Path) -> dict:

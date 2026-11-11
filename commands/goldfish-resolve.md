@@ -35,6 +35,26 @@ Exactamente una categoría por hallazgo:
 * **DECLINE** — es un Nit. Regístralo, no lo arregles. (Puedes usar PROPOSE FIX
   para un Nit si el arreglo lo merece.)
 
+## Las reglas del proyecto tienen peso
+
+El repo puede declarar reglas en `goldfish.rules.json` (ver
+`docs/REGLAS.md` en el repo de la herramienta). Cada una tiene un peso:
+`blocking`, `major`, `nit`. **Un hallazgo que cita una regla no puede decidirse
+por gusto:**
+
+| Peso | Qué puede hacer el árbitro |
+|---|---|
+| `blocking` | **No puede DECLINE.** Solo PROPOSE FIX o ESCALATE. Y si ESCALATE, va al operador, no al olvido. |
+| `major` | Discreción normal: PROPOSE FIX, CONTEST, ESCALATE o DECLINE. |
+| `nit` | DECLINE es opción válida. |
+
+`verify.py` ya mide las reglas con `check`: si un hallazgo contradice una fila
+`rules.<id>`, el hallazgo está mal y se contesta con la fila.
+
+Una regla `blocking` que el operador quiera ignorar **no se silencia en el
+árbitro**: se marca como decisión aceptada del operador, con la razón, en el
+informe. Silenciarla sería quitarle el peso.
+
 ## Reglas de clasificación (no negociables)
 
 * **Una contestación debe ser comprobable.** "Era intencional" no es evidencia. Si

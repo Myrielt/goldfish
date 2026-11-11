@@ -44,7 +44,17 @@ la señal de "el documento miente".
 **Nunca vuelques el JSON ni la salida cruda.** Traduce cada fila a lenguaje
 plano. Ordena así:
 
-### 1. Falsedades (`FALSE`) — lo primero, y lo más grave
+### 0. Reglas del proyecto violadas (`rules.<id>`)
+
+Van las primeras, ordenadas por peso: `blocking`, luego `major`, luego `nit`.
+Para cada una:
+
+> **Regla `logging-tracing` (peso `blocking`)** — la infracción está en
+> `crates/infrastructure/src/push/fcm_sender.rs:65` y `:76`.
+> **La regla dice:** «…» · **Peso:** `blocking` (no se puede descartar como un Nit)
+> **Excepciones declaradas:** 1 (`crates/api/src/logging.rs`, con su porqué)
+
+Si no hay ninguna: no uses esta sección.
 
 Por cada una:
 

@@ -76,6 +76,12 @@ repo y la base de datos. **No se reabren ni se repiten** en las fases siguientes
 Pásales a los revisores solo las `UNVERIFIABLE`. Si un revisor discute una fila
 `FALSE`, está equivocado.
 
+**Reglas del proyecto**: si `verify.py` emitió filas `rules.<id>`, son reglas que
+el repo declara con peso (`blocking`, `major`, `nit`). Una fila `rules.<id>` con
+veredicto `FALSE` es un hecho medido, igual que el resto. Las reglas **sin**
+`check` (las de criterio) no las mide la máquina: pásalas a los revisores como
+criterio, junto a su peso, y que las apliquen.
+
 ## Paso 3 — Selección de preset (si no vino dado)
 
 Una pregunta, selección única, opción 0 = acción principal, **sin** prefijo

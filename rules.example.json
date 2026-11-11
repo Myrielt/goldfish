@@ -1,0 +1,36 @@
+{
+  "_comentario": "Reglas del proyecto con peso. Copia como goldfish.rules.json en la raíz de tu repo (versionado). Cada regla: id, weight (blocking|major|nit), statement, y opcionalmente check (determinista) o exceptions (con su 'why').",
+  "rules": [
+    {
+      "id": "logging-tracing",
+      "weight": "blocking",
+      "statement": "Si el crate usa tracing, todo su código de biblioteca usa tracing::. Ningún println!/eprintln! fuera de tests y de excepciones declaradas.",
+      "check": {
+        "type": "forbidden",
+        "pattern": "\\be?println!\\s*\\(",
+        "paths": ["crates"],
+        "exclude": ["**/tests/**"]
+      },
+      "exceptions": [
+        {
+          "path": "crates/api/src/logging.rs",
+          "why": "Solo para avisar de que el subscriber de logs no pudo instalarse: en ese punto no hay subscriber, así que tracing no tiene a quién escribir. Es el único sitio legítimo."
+        }
+      ]
+    },
+    {
+      "id": "sin-credenciales-en-el-repo",
+      "weight": "blocking",
+      "statement": "Ninguna credencial real se versiona. Las service account viven fuera del repo.",
+      "check": {
+        "type": "forbidden_path",
+        "paths": ["secrets/service-account.json"]
+      }
+    },
+    {
+      "id": "sin-commits-sin-aprobacion",
+      "weight": "blocking",
+      "statement": "Nunca se commitea sin aprobación explícita del operador. No es comprobable por la máquina: la juzgan las lentes y el resolutor."
+    }
+  ]
+}

@@ -42,6 +42,57 @@ los lee de ahí. Eso son **destinos**, no fuentes: ningún fichero de esos tres
 | `standards/` (5) | Zoom Out, Feature Spec, Implementation Readiness, Re-Implementation, Heilmeier. |
 | `install.sh` | Instala, desinstala y **verifica** (`doctor`) en los tres destinos. |
 
+## Reglas con peso
+
+No todas las reglas del proyecto valen lo mismo. `goldfish` distingue tres
+familias, y solo una es suya:
+
+| Familia | Dónde vive | Ejemplo |
+|---|---|---|
+| **Universales** (las de la herramienta) | `commands/` | lo comprobable se mide · un revisor que falla es `not run` · no se aplica nada sin aprobación |
+| **De proyecto** | `goldfish.rules.json` en tu repo | «el código de biblioteca usa `tracing::`» · «nunca commits sin aprobación» |
+| **De criterio** | `standards/` | Zoom Out, Feature Spec, Disposición… |
+
+Una regla de proyecto se declara con un **peso** —`blocking`, `major`, `nit`— y
+el peso manda en el arbitraje:
+
+* **`blocking`** — el árbitro **no puede DECLINE** el hallazgo. Solo PROPOSE FIX
+  o ESCALATE. Ignorarla es una decisión que se registra con su razón, no un
+  descarte silencioso.
+* **`major` / `nit`** — discreción normal.
+
+Y si la regla es determinista, **la máquina la mide** (`check`), en vez de
+confiar en que alguien la recuerde. Copia `rules.example.json` como
+`goldfish.rules.json` en la raíz de tu repo (versionado: las reglas que viven en
+`.goldfish/` no se comparten, y `.goldfish/` es local).
+
+```json
+{
+  "rules": [
+    {
+      "id": "logging-tracing",
+      "weight": "blocking",
+      "statement": "Todo el código de biblioteca usa tracing::. Sin println!.",
+      "check": {
+        "type": "forbidden",
+        "pattern": "\\be?println!\\s*\\(",
+        "paths": ["crates"],
+        "exclude": ["**/tests/**"]
+      },
+      "exceptions": [
+        {"path": "crates/api/src/logging.rs",
+         "why": "el subscriber aún no está instalado: tracing no tiene a quién escribir"}
+      ]
+    }
+  ]
+}
+```
+
+Las **excepciones son parte de la regla**, no un parche: se declaran con su
+`why`, y la máquina respeta la ruta pero el operador sigue viendo que ahí hay
+una excepción y por qué existe. Una regla sin excepciones declaradas acaba
+silenciada a mano, y una silenciada a mano es una regla muerta.
+
 ## Flujo recomendado
 
 ### El camino normal (documento nuevo)

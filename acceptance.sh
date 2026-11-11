@@ -199,9 +199,19 @@ done
 [ "$VERIFYCMD" -eq 0 ] && ok "verificacion sin terminal" "goldfish-verify localiza el verificador y no vuelca JSON" \
                        || bad "verificacion sin terminal" "faltan $VERIFYCMD reglas"
 
+# 18. Reglas con peso: el árbitro no puede descartar un blocking como un Nit,
+#     y verify.py las mide. Si esto se rompe, el peso deja de significar nada.
+RULESOK=0
+grep -q "No puede DECLINE" "$HERE/commands/goldfish-resolve.md" || RULESOK=$((RULESOK+1))
+grep -q "peso" "$HERE/commands/goldfish-verify.md" || RULESOK=$((RULESOK+1))
+grep -q "check_project_rules" "$HERE/verify.py" || RULESOK=$((RULESOK+1))
+grep -q 'rules.example.json' "$HERE/README.md" || RULESOK=$((RULESOK+1))
+[ "$RULESOK" -eq 0 ] && ok "reglas con peso" "árbitro, verificador, plantilla y documentados" \
+                     || bad "reglas con peso" "faltan $RULESOK piezas"
+
 rm -rf "$T"
 
-# 18. El único check que gasta tokens: revisión real de un documento de juguete
+# 19. El único check que gasta tokens: revisión real de un documento de juguete
 echo
 if [ "${SEND_CHECK:-0}" != "1" ]; then
   skip "revisión real (LLM)" "tras SEND_CHECK=1 — gasta tokens y crea sesión"

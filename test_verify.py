@@ -225,6 +225,101 @@ class TestRoutes(unittest.TestCase):
             self.assertIn("/api/no-existe/este", f["doc_says"])
 
 
+class TestRules(unittest.TestCase):
+    """Reglas del proyecto con peso: la máquina mide las que tienen check.
+
+    La idea: una regla no vale solo como prosa. Si es determinista, se comprueba;
+    si tiene peso blocking, el árbitro no puede descartarla como un Nit.
+    """
+
+    RULES = {
+        "rules": [
+            {
+                "id": "logging-tracing",
+                "weight": "blocking",
+                "statement": "Ningún println!/eprintln! en código de biblioteca.",
+                "check": {"type": "forbidden", "pattern": r"\be?println!\s*\(", "paths": ["crates"],
+                          "exclude": ["**/tests/**"]},
+                "exceptions": [
+                    {"path": "crates/api/src/logging.rs",
+                     "why": "no hay subscriber aún instalado"}
+                ],
+            }
+        ]
+    }
+
+    def _repo(self, tmp, files=None, rules=True):
+        repo = make_repo(Path(tmp))
+        if rules:
+            (repo / "goldfish.rules.json").write_text(json.dumps(self.RULES))
+        for rel, body in (files or {}).items():
+            f = repo / rel
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(body)
+        return repo
+
+    def test_regla_violada_es_false_con_peso(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._repo(td, files={
+                "crates/api/src/logging.rs": 'eprintln!("bootstrap")\n',
+                "crates/infrastructure/src/x.rs": 'fn a() { eprintln!("malo"); }\n',
+            })
+            doc = repo / "AGENTS.md"
+            doc.write_text("Nada.\n")
+            f = ids(run_verify(doc, repo)).get("rules.logging-tracing")
+            self.assertIsNotNone(f, "no emitió la regla del proyecto")
+            self.assertEqual(f["verdict"], "FALSE")
+            self.assertEqual(f["reality"]["weight"], "blocking")
+            self.assertEqual(len(f["doc_says"]), 1, "la excepción no debe contarse")
+            self.assertIn("infrastructure/src/x.rs", f["doc_says"][0])
+
+    def test_excepcion_no_cuenta(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._repo(td, files={
+                "crates/api/src/logging.rs": 'eprintln!("bootstrap")\n',
+            })
+            doc = repo / "AGENTS.md"
+            doc.write_text("Nada.\n")
+            f = ids(run_verify(doc, repo)).get("rules.logging-tracing")
+            self.assertIsNone(f, f"contó la excepción declarada: {f}")
+            ok = ids(run_verify(doc, repo)).get("rules.respetadas")
+            self.assertIsNotNone(ok, "con excepción y sin violación, debe dar VERIFIED")
+
+    def test_tests_quedan_excluidos(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._repo(td, files={
+                "crates/api/tests/x.rs": 'eprintln!("en test, permitido")\n',
+            })
+            doc = repo / "AGENTS.md"
+            doc.write_text("Nada.\n")
+            self.assertIsNone(ids(run_verify(doc, repo)).get("rules.logging-tracing"),
+                              "los tests están fuera del alcance")
+
+    def test_ruta_prohibida(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_repo(Path(td))
+            (repo / "goldfish.rules.json").write_text(json.dumps({"rules": [
+                {"id": "sin-credenciales", "weight": "blocking",
+                 "statement": "Nada de credenciales en el repo.",
+                 "check": {"type": "forbidden_path", "paths": ["secrets/sa.json"]}}]}))
+            (repo / "secrets").mkdir()
+            (repo / "secrets" / "sa.json").write_text("{}\n")
+            doc = repo / "AGENTS.md"
+            doc.write_text("Nada.\n")
+            f = ids(run_verify(doc, repo)).get("rules.sin-credenciales")
+            self.assertIsNotNone(f)
+            self.assertEqual(f["verdict"], "FALSE")
+            self.assertEqual(f["reality"]["weight"], "blocking")
+
+    def test_sin_fichero_de_reglas_no_molesta(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = make_repo(Path(td))
+            doc = repo / "AGENTS.md"
+            doc.write_text("Nada.\n")
+            self.assertEqual([k for k in ids(run_verify(doc, repo)) if k.startswith("rules")], [],
+                             "sin goldfish.rules.json no debe emitir nada")
+
+
 class TestEnv(unittest.TestCase):
     def test_variable_no_declarada_es_false(self):
         with tempfile.TemporaryDirectory() as td:
