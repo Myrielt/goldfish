@@ -190,9 +190,18 @@ grep -q "Justificación" "$HERE/commands/goldfish-resolve.md" \
   && ok "razonamiento persistido" "justificacion y edicion propuesta en el informe" \
   || bad "razonamiento persistido" "faltan justificacion o edicion propuesta"
 
+# 17. El comando de verificacion no exige terminal: dice como localizar el
+#     verificador y prohibe volcar el JSON crudo.
+VERIFYCMD=0
+for regla in '.goldfish/verify.py' 'goldfish_verify_report.json' 'Nunca vuelques el JSON'; do
+  grep -q "$regla" "$HERE/commands/goldfish-verify.md" || VERIFYCMD=$((VERIFYCMD+1))
+done
+[ "$VERIFYCMD" -eq 0 ] && ok "verificacion sin terminal" "goldfish-verify localiza el verificador y no vuelca JSON" \
+                       || bad "verificacion sin terminal" "faltan $VERIFYCMD reglas"
+
 rm -rf "$T"
 
-# 17. El único check que gasta tokens: revisión real de un documento de juguete
+# 18. El único check que gasta tokens: revisión real de un documento de juguete
 echo
 if [ "${SEND_CHECK:-0}" != "1" ]; then
   skip "revisión real (LLM)" "tras SEND_CHECK=1 — gasta tokens y crea sesión"

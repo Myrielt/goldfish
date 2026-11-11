@@ -38,7 +38,7 @@ los lee de ahí. Eso son **destinos**, no fuentes: ningún fichero de esos tres
 | `test_verify.py` | Red de tests con repo de juguete. Encontró 5 bugs reales que no se veían leyendo el código. |
 | `acceptance.sh` | Suite de aceptación aislada. No envía mensajes a ningún modelo salvo `SEND_CHECK=1`. |
 | `agents/` (11) | 8 lentes de contexto fresco + sintetizador + contrainterrogador + elefante. |
-| `commands/` (7) | `/goldfish`, `/goldfish-resolve`, `/goldfish-drift`, `/goldfish-draft`, `/goldfish-brainstorm`, `/goldfish-loop`, `/goldfish-bootstrap`. |
+| `commands/` (8) | `/goldfish`, `/goldfish-verify`, `/goldfish-resolve`, `/goldfish-drift`, `/goldfish-draft`, `/goldfish-brainstorm`, `/goldfish-loop`, `/goldfish-bootstrap`. |
 | `standards/` (5) | Zoom Out, Feature Spec, Implementation Readiness, Re-Implementation, Heilmeier. |
 | `install.sh` | Instala, desinstala y **verifica** (`doctor`) en los tres destinos. |
 
@@ -50,10 +50,11 @@ los lee de ahí. Eso son **destinos**, no fuentes: ningún fichero de esos tres
    Deja `concepts_brief.md`.
 2. **`/goldfish-draft "<tema>"`** — redacta desde el código y para en cada
    sección. Deja `docs/designs/<tema>.md`.
-3. **`python3 .goldfish/verify.py docs/designs/<tema>.md`** — **gratis e
-   instantáneo**. Lee las filas `FALSE` y `STALE` y corrige lo que sea falso
-   *antes* de gastar un solo token en la revisión. Es el paso que más valor da
-   por euro.
+3. **`/goldfish-verify docs/designs/<tema>.md`** — **gratis e instantáneo**.
+   Mide si el documento dice la verdad y lo cuenta en claro: qué afirmaciones
+   son falsas, cuáles están viejas, cuáles están verificadas. Sin terminal y
+   sin gastar tokens. Es el paso que más valor da por euro: si el doc afirma
+   algo falso, corrígelo *antes* de pagar la revisión.
 4. **`/goldfish docs/designs/<tema>.md`** — la revisión completa: 5 fases con
    revisores en contexto fresco, más el contrainterrogatorio. Deja
    `goldfish_verdict.md` (supervivientes + refutados) y
@@ -65,10 +66,15 @@ los lee de ahí. Eso son **destinos**, no fuentes: ningún fichero de esos tres
    **`/goldfish-loop docs/designs/<tema>.md`**, que hace el ciclo por ti y se
    detiene cuando converge.
 
+> `verify.py` también se puede lanzar a mano (`python3 .goldfish/verify.py
+> <doc>`), pero es para scripts y CI. **El flujo del usuario no debería abrir
+> una terminal**: para eso está `/goldfish-verify`.
+
 ### Qué usar según qué quieras
 
 | Quiero… | Comando | Artefacto |
 |---|---|---|
+| Comprobar si un documento dice la verdad | `/goldfish-verify` | `goldfish_verify_report.json` |
 | Atacar una idea antes de escribirla | `/goldfish-brainstorm` | `concepts_brief.md` |
 | Redactar una especificación | `/goldfish-draft` | `docs/designs/<tema>.md` |
 | Revisar un documento | `/goldfish` | `goldfish_verdict.md` |

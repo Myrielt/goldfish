@@ -24,7 +24,7 @@ AGENTS=("goldfish-zoom-out" "goldfish-comprehension" "goldfish-design-critic"
         "goldfish-structural" "goldfish-style" "goldfish-codebase-details"
         "goldfish-implementation-readiness" "goldfish-inventive-catalyst"
         "goldfish-synthesizer" "goldfish-skeptic" "goldfish-elephant")
-COMMANDS=("goldfish" "goldfish-resolve" "goldfish-drift" "goldfish-draft" "goldfish-brainstorm" "goldfish-loop" "goldfish-bootstrap")
+COMMANDS=("goldfish" "goldfish-resolve" "goldfish-drift" "goldfish-draft" "goldfish-brainstorm" "goldfish-loop" "goldfish-bootstrap" "goldfish-verify")
 TOOL=(verify.py test_verify.py acceptance.sh)
 STANDARDS=(feature-spec.md heilmeier.md implementation-readiness.md re-implementation.md zoom-out.md)
 
@@ -81,6 +81,7 @@ do_install() {
   Instalado. Uso:
 
     /goldfish <documento>            revisión en 5 fases + verificación
+    /goldfish-verify <documento>     ¿dice la verdad? (gratis, sin terminal)
     /goldfish-drift <directorio>     deriva doc ↔ código en lote
     /goldfish-draft <tema>           redactar una especificación
     /goldfish-resolve <informe>      resolver hallazgos
