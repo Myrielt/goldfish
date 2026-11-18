@@ -26,7 +26,7 @@ Uso:
         [--json ruta.json]
 
 `--touched`/`--test-log` relativos se resuelven contra la raíz del terreno;
-`--artifact` es documento del flujo y se resuelve contra el repo del flujo.
+`--artifact` es documento del proyecto y se resuelve contra el proyecto.
 Exit 1 si alguna fila es FALSE (para gates), 0 en otro caso.
 
 Límites conocidos (no son defectos ocultos, son el alcance):
@@ -194,7 +194,7 @@ def na(ident: str, check: str, razon: str) -> dict:
 def cargar_terreno(pedido: str | None) -> tuple[dict, Path, str]:
     """Devuelve (descriptor, raíz del terreno, procedencia). Acepta:
     ruta a un JSON, nombre del catálogo (`docs/reference/terrenos/<nombre>.json`),
-    `auto`, o nada (entonces auto sobre el repo del flujo, la conducta de siempre).
+    `auto`, o nada (entonces auto sobre el proyecto).
     """
     raiz_flujo = Path.cwd()
     if pedido and pedido != "auto":

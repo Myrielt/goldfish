@@ -69,9 +69,9 @@ de auto-mejora usan el mismo contrato único de hallazgo — son trabajo, no dec
 ## Entradas
 
 - **`TargetDesign`**: ruta del diseño en `docs/designs/` (relativa a la raíz del
-  terreno; el repo del flujo es el respaldo). Si falta, pídela y termina el turno.
+  terreno; el proyecto es el respaldo). Si falta, pídela y termina el turno.
 - **`--terreno`** (recomendado): descriptor del repo destino
-  (`~/.config/opencode/reference/terrenos/README.md`). Sin él se auto-detecta el repo del flujo.
+  (`~/.config/opencode/reference/terrenos/README.md`). Sin él se auto-detecta el proyecto.
 - **`--dry-run`** (opcional): solo prepara — rama, tareas y estimación — y no
   escribe código.
 - **`Tasks`** (opcional): subconjunto de tareas del plan a ejecutar. Si se
@@ -171,7 +171,7 @@ en un descriptor JSON — contrato completo en `~/.config/opencode/reference/ter
 
 Uso: `hands-run.py start <tema> --design <ruta> --approved <evidencia>
 --terreno rust-demo|bun-opencode|/ruta/al/terreno.json`. Sin `--terreno`
-se auto-detecta el repo del flujo (su conducta histórica: detectar adivina,
+se auto-detecta el proyecto (detectar adivina,
 declarar es contrato). Catálogo vivo en `~/.config/opencode/reference/terrenos/`.
 
 ## Paso 3 — Ejecución por tarea (bucle)

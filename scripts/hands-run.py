@@ -24,8 +24,8 @@ Reglas duras (del análisis de investigación, P0 antes que P1):
 las ideas no están casadas con ningún stack. `--terreno <nombre-del-catálogo|
 ruta-al-json|auto>` Declara el repo destino y sus sondas
 (`docs/reference/terrenos/README.md` es el contrato). Sin `--terreno`, se
-auto-detecta el repo del flujo (su conducta histórica). El worktree nace en la
-raíz del terreno; el estado y los artefactos siguen en el repo del flujo.
+auto-detecta el proyecto. El worktree nace en la raíz del terreno; el estado y
+los artefactos viven en el proyecto.
 """
 
 from __future__ import annotations
@@ -360,7 +360,7 @@ def cmd_verify(a: argparse.Namespace) -> int:
     terreno, raiz = terreno_de(st)
     wt = Path(st["worktree_abs"]) if st.get("worktree_abs") and Path(st["worktree_abs"]).exists() \
         else worktree_dir(a.tema)
-    # El gate es maquinaria del FLUJO: siempre la copia del repo del flujo.
+    # El gate es maquinaria del FLUJO: siempre la copia instalada del kit.
     # Medido el 2026-11-14: la copia del worktree era la versión commiteada
     # (vieja), y un gate corriendo código viejo mide el pasado.
     verify_script = FLUJO / "scripts" / "verify-hands.py"
