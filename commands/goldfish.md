@@ -10,10 +10,20 @@ subtask: true
 Portado fiel del protocolo Goldfish de EGM (Elephant-Goldfish Model, Apache-2.0),
 con dos extensiones propias marcadas como **[+]**:
 
-- **Fase 0 — verificación determinista** `[+]`: lo comprobable se mide con
-  `.goldfish/verify.py`, no se opina. Sus filas `FALSE` son hechos.
+- **Fase 0 — verificación determinista** `[+]`: lo comprobable se mide con el
+  `verify.py` del port (`~/.config/opencode/goldfish/verify.py`), no se opina.
+  Sus filas `FALSE` son hechos.
 - **Fase 10 — contrainterrogatorio** `[+]`: los hallazgos consolidados pasan por
   un revisor cuya única misión es derribarlos. EGM no tiene esta pasada.
+
+---
+
+## Voz al operador
+
+Todo texto que el operador pueda leer —compuertas, preguntas, entregas, avisos—
+cumple `~/.config/opencode/goldfish/voz-operador.md` (fuente única): castellano llano,
+autosuficiente, decisión con consecuencia. Este comando no reescribe esa voz:
+solo dice cuándo se emite.
 
 ---
 
@@ -56,13 +66,19 @@ con `L` = línea de la cabecera `## Detailed Implementation Plan` (o sinónimos:
   probable, opción 1 = rango manual).
 - Sin plan de implementación → `FeatureRange = 1..End`, `DetailedRange = N/A`.
 
+La pregunta, si hace falta, se redacta en la voz al operador: qué cambia en la
+revisión si eliges cada opción. «Línea» y «rango» no son términos que el
+operador tenga que entender.
+
 ## Fase 0 — Verificación determinista `[+]`
 
 ```bash
-python3 <repo>/.goldfish/verify.py "$TargetFile" --json goldfish_verify_report.json
+python3 ~/.config/opencode/goldfish/verify.py "$TargetFile" --json goldfish_verify_report.json
 ```
 
-(o `<ruta-de-goldfish>/verify.py` si la herramienta vive fuera del repo).
+(Si el port vive en otra ruta, usa esa. Una copia local `.goldfish/verify.py`
+solo si el proyecto la instaló a propósito, y dilo: una copia local divergida ya
+costó un chequeo nuevo que no llegó al resto de los proyectos.)
 
 **El informe va a un fichero, no a `/tmp`.** Es la entrada que necesitará
 `/goldfish-resolve` en otra sesión: si el JSON muere con la sesión, el paso 2
@@ -86,7 +102,7 @@ criterio, junto a su peso, y que las apliquen.
 este a cada lente) los `asentados` —lo que ya se decidió con prueba— para que
 **no se vuelva a litigar**, y los `ruidosos` como temas a no repetir. Un revisor
 que reabre lo ya asentado está gastando tokens en el pasado. Regenera el
-destilado con `python3 <repo>/.goldfish/verify.py --learn`.
+destilado con `python3 ~/.config/opencode/goldfish/verify.py --learn`.
 
 ## Paso 3 — Selección de preset (si no vino dado)
 
@@ -97,6 +113,9 @@ Una pregunta, selección única, opción 0 = acción principal, **sin** prefijo
 - `full` — las 5 fases seguidas, informe consolidado
 - `feature` — fases 5-8, se detiene antes de la 9
 - `implementation` — solo la fase 9 sobre `DetailedRange`
+
+Las opciones se redactan en la voz al operador: qué pasa si eliges cada una;
+el nombre del preset, entre paréntesis al final, solo como confirmación.
 
 ## Paso 4 — Pipeline
 
@@ -114,7 +133,9 @@ Normas de despacho:
   vuelve a fallar, estado `not run`. Nunca lo cuentes como "revisó y no encontró
   nada".
 - Fase 6 **sin sintetizador**: su parafraseo debe llegar íntegro al autor.
-- Escribe cada informe a fichero y notifica solo la ruta. Nada de volcados al chat.
+- Escribe cada informe a fichero y notifica la ruta **más la traducción al
+  operador** (`~/.config/opencode/goldfish/voz-operador.md`: qué se encontró y qué
+  decisión toca). Nada de volcados al chat.
 
 ## Paso 5 — Consolidación
 
@@ -158,7 +179,9 @@ Escribe `goldfish_verdict.md`:
 Ordena los supervivientes por severidad y **numéralos**: ese número es el
 identificador estable del hallazgo para el resolver.
 
-Luego di solo la ruta y sugiere `/goldfish-resolve goldfish_verdict.md`.
+Luego entrega en la voz al operador (`~/.config/opencode/goldfish/voz-operador.md`): qué
+salió, en cristiano; la ruta del veredicto; y el siguiente paso —`/goldfish-resolve
+goldfish_verdict.md`— sugerido.
 
 ---
 
@@ -170,6 +193,9 @@ Comprueba al final de cada fase, **una** pregunta, selección única:
   antes` · 2: `Pausar revisión`
 - Fases 7, 9 → 0: `Pasar a la fase N+1` · 1: `Resolver hallazgos con el agente`
   · 2: `Actualizaré el doc manualmente` · 3: `Pausar revisión`
+
+Cada opción se redacta en la voz al operador: la consecuencia primero; el
+nombre interno de la fase, entre paréntesis y al final.
 
 ## Tope de convergencia
 
@@ -202,8 +228,13 @@ En este orden, y nada más:
 **No apliques nada**: que el operador decida si se corrige el documento o el
 código. Ese juicio es humano por diseño.
 
+La entrega de esto al operador va traducida (`~/.config/opencode/goldfish/voz-operador.md`):
+los conteos y las categorías viven en el artefacto, el chat lleva la traducción.
+
 ## Prohibiciones
 
 Nada de lisonja (*brillante, genial, correcto, perfecto, excelente*). Ni
 adverbios decorativos. Ni disculpas. Crítica primero. Un artefacto por entrega,
-nunca un volcado en el chat.
+nunca un volcado en el chat. Ni vocabulario interno sin traducir ni estado del
+arnés en mensajes al operador: esa voz la fija
+`~/.config/opencode/goldfish/voz-operador.md`.

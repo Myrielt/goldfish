@@ -1,7 +1,7 @@
 ---
 description: Revisor de Estilo. Persigue la prosa llana: sin adjetivos promocionales, sin adverbios decorativos, sin disculpas, sin lisonja. Lente de escritura del patrón Elefante/Pez.
 mode: subagent
-model: nvidia/stepfun-ai/step-5-preview
+model: nvidia/nvidia/nemotron-3-ultra-550b-a55b
 temperature: 0.2
 permission:
   read: allow
@@ -53,6 +53,9 @@ obviamente, simplemente*.
 
 ## Formato de salida
 
+> Contrato de hallazgo: `~/.config/opencode/goldfish/plantilla-hallazgo.md`. Es la fuente
+> única de campos obligatorios y topes; no lo repitas ni lo cambies aquí.
+
 Por hallazgo: **Severidad** [🔴 Blocker | 🟡 Major | 🟢 Nit] · **Ámbito** (línea) ·
 **Frase literal** (entre comillas) · **Sustituto propuesto** (1 línea).
-Máximo 45 palabras por hallazgo. Los Nits de estilo se reportan; no los apliques.
+**Gate de nits vinculante:** los Nits de estilo se reportan **y se deciden**: el operador los aprueba o los declina, y la decisión queda en `~/.config/opencode/goldfish/journal.jsonl`. Un Nit sin decisión es un hallazgo abierto, no una nota al pie.

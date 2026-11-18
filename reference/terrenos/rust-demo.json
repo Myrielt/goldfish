@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "nombre": "rust-demo",
+  "raiz": "/ruta/al/proyecto",
+  "fuentes": {
+    "extensiones": [".rs", ".toml"],
+    "glob": "crates/**/*.rs"
+  },
+  "runtime": {
+    "artefacto": "target/debug/api",
+    "ayuda": "compilar antes de concluir nada de runtime"
+  },
+  "suite": {
+    "comando": "make test-domain",
+    "patrones": [
+      "test result: (?P<estado>\\w+)\\. (?P<passed>\\d+) passed; (?P<failed>\\d+) failed"
+    ]
+  },
+  "migraciones": {
+    "directorio": "migrations/sql",
+    "comando": "make migrate"
+  },
+  "db": {
+    "tipo": "postgres",
+    "url_env": "DATABASE_URL"
+  },
+  "impresion_prohibida": {
+    "ambito": "crates/**/*.rs",
+    "patron": "\\b(?:println!|eprintln!)",
+    "excluir": ["/tests/", "/benches/", "_test.rs"]
+  }
+}

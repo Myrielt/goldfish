@@ -1,254 +1,222 @@
 #!/usr/bin/env bash
-# install.sh — distribuye goldfish desde este repo (fuente única).
+# install.sh — distribuye goldfish + hands desde este kit (fuente única).
 #
-#   ./install.sh /ruta/al/proyecto              instalar
-#   ./install.sh /ruta/al/proyecto --uninstall  desinstalar
-#   ./install.sh doctor [proyecto...]           verificar instalado == fuente
+#   ./install.sh                      instalar/actualizar en la config global
+#   ./install.sh doctor               verificar instalado == fuente
+#   ./install.sh --uninstall          quitar lo instalado
+#   ./install.sh check-project DIR    avisar de copias del flujo dentro de un proyecto
 #
-# Agnóstico: funciona sobre cualquier repo. No asume lenguaje ni framework.
-# No toca el opencode.json del proyecto.
+# Modelo (medido el 2026-11-18): el flujo NO vive en los proyectos. Todo se
+# instala en la configuración global de OpenCode (~/.config/opencode), y los
+# proyectos solo guardan su estado (.goldfish/) y su trabajo. Un proyecto con
+# copias del motor o de los agentes es deriva: `check-project` las señala.
 #
 # Destinos (nunca fuentes; nada de ahí se edita a mano):
-#   agentes     → <proyecto>/.opencode/agents/
-#   comandos    → ~/.config/opencode/commands/          (global, todos los proyectos)
-#   herramienta → <proyecto>/.goldfish/
-# El registro de proyectos con goldfish vive en ~/.config/opencode/goldfish.projects
-# para que `doctor` sepa a quién comprobar sin que se lo tengas que decir.
+#   comandos   → ~/.config/opencode/commands/
+#   agentes    → ~/.config/opencode/agents/
+#   motor      → ~/.config/opencode/scripts/
+#   contratos  → ~/.config/opencode/goldfish/
+#   catálogo   → ~/.config/opencode/reference/
 
 set -euo pipefail
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REG="${HOME}/.config/opencode/goldfish.projects"
+CFG="${OPENCODE_CONFIG:-${HOME}/.config/opencode}"
 
-AGENTS=("goldfish-zoom-out" "goldfish-comprehension" "goldfish-design-critic"
-        "goldfish-structural" "goldfish-style" "goldfish-codebase-details"
-        "goldfish-implementation-readiness" "goldfish-inventive-catalyst"
-        "goldfish-synthesizer" "goldfish-skeptic" "goldfish-elephant")
-COMMANDS=("goldfish" "goldfish-resolve" "goldfish-drift" "goldfish-draft" "goldfish-brainstorm" "goldfish-loop" "goldfish-bootstrap" "goldfish-verify")
-TOOL=(verify.py test_verify.py acceptance.sh)
-STANDARDS=(feature-spec.md heilmeier.md implementation-readiness.md re-implementation.md zoom-out.md)
+COMMANDS=("goldfish" "goldfish-resolve" "goldfish-drift" "goldfish-draft"
+          "goldfish-brainstorm" "goldfish-loop" "goldfish-bootstrap"
+          "goldfish-verify" "hands")
+AGENTS=("goldfish-anticorrupcion" "goldfish-zoom-out" "goldfish-comprehension"
+        "goldfish-design-critic" "goldfish-structural" "goldfish-style"
+        "goldfish-codebase-details" "goldfish-implementation-readiness"
+        "goldfish-inventive-catalyst" "goldfish-synthesizer" "goldfish-skeptic"
+        "goldfish-elephant" "lint" "tester" "security-auditor")
+SCRIPTS=(hands-run.py hands-observer.py verify-hands.py skills-inventario.py)
+TOOL=(verify.py test_verify.py acceptance.sh rules.universales.json)
+STANDARDS=(feature-spec.md heilmeier.md implementation-readiness.md
+           re-implementation.md zoom-out.md)
+CONTRACTS=(plantilla-hallazgo.md voz-operador.md)
 
 hr() { printf '  %-58s %s\n' "$1" "$2"; }
 sha() { sha256sum "$1" 2>/dev/null | cut -d' ' -f1; }
 
-# proyecto canónico (ruta absoluta y normalizada)
-norm() { cd "$1" 2>/dev/null && pwd; }
-
-registry_add()    { touch "$REG"; grep -qxF "$1" "$REG" || printf '%s\n' "$1" >> "$REG"; }
-registry_remove() { [ -f "$REG" ] && grep -vxF "$1" "$REG" > "$REG.tmp" 2>/dev/null || true; [ -f "$REG.tmp" ] && mv "$REG.tmp" "$REG" || true; }
-
 do_install() {
-  local DEST="$1"
-  # La fuente no se instala dentro de sí misma: crearía .goldfish/ y .opencode/
-  # copias de sí mismo, y doctor las detectaría como deriva para siempre.
-  if [ "$DEST" = "$SRC" ]; then
-    echo "  uso: $0 <otro-proyecto>   — este repo ES la fuente; no se instala en sí mismo." >&2
-    exit 1
-  fi
   echo
-  echo "  goldfish → $DEST"
+  echo "  goldfish + hands → $CFG"
   echo "  ────────────────────────────────────────────────────────────────"
 
-  mkdir -p "$DEST/.opencode/agents"
-  for a in "${AGENTS[@]}"; do
-    cp "$SRC/agents/$a.md" "$DEST/.opencode/agents/$a.md"
-    hr "instalado" ".opencode/agents/$a.md"
-  done
+  mkdir -p "$CFG/commands" "$CFG/agents" "$CFG/scripts" \
+           "$CFG/goldfish/standards" "$CFG/reference/terrenos"
 
-  mkdir -p "${HOME}/.config/opencode/commands"
   for c in "${COMMANDS[@]}"; do
-    cp "$SRC/commands/$c.md" "${HOME}/.config/opencode/commands/$c.md"
-    hr "instalado" "~/.config/opencode/commands/$c.md"
+    cp "$SRC/commands/$c.md" "$CFG/commands/$c.md"
   done
+  hr "instalado" "commands/ (${#COMMANDS[@]} comandos)"
 
-  mkdir -p "$DEST/.goldfish/standards"
+  for a in "${AGENTS[@]}"; do
+    cp "$SRC/agents/$a.md" "$CFG/agents/$a.md"
+  done
+  hr "instalado" "agents/ (${#AGENTS[@]} agentes)"
+
+  for s in "${SCRIPTS[@]}"; do
+    cp "$SRC/scripts/$s" "$CFG/scripts/$s"
+    chmod +x "$CFG/scripts/$s" 2>/dev/null || true
+  done
+  hr "instalado" "scripts/ (${#SCRIPTS[@]} piezas del motor)"
+
   for t in "${TOOL[@]}"; do
-    cp "$SRC/$t" "$DEST/.goldfish/$t"
-    chmod +x "$DEST/.goldfish/$t" 2>/dev/null || true
-    hr "instalado" ".goldfish/$t"
+    cp "$SRC/$t" "$CFG/goldfish/$t"
+    chmod +x "$CFG/goldfish/$t" 2>/dev/null || true
   done
   for s in "${STANDARDS[@]}"; do
-    cp "$SRC/standards/$s" "$DEST/.goldfish/standards/$s"
+    cp "$SRC/standards/$s" "$CFG/goldfish/standards/$s"
   done
-  hr "instalado" ".goldfish/standards/ (5)"
-  registry_add "$DEST"
+  for c in "${CONTRACTS[@]}"; do
+    cp "$SRC/goldfish/$c" "$CFG/goldfish/$c"
+  done
+  hr "instalado" "goldfish/ (herramienta + estándares + contratos)"
 
-  echo
-  echo "  verificando que verify.py funciona en este repo…"
-  if python3 "$DEST/.goldfish/test_verify.py" >/dev/null 2>&1; then
-    hr "OK" "test_verify.py verde aquí"
-  else
-    hr "AVISO" "test_verify.py no pasa aquí; revisa con: python3 $DEST/.goldfish/test_verify.py"
-  fi
+  cp "$SRC/reference/terrenos/"* "$CFG/reference/terrenos/" 2>/dev/null || true
+  cp "$SRC/reference/skills-flujo.md" "$CFG/reference/skills-flujo.md"
+  hr "instalado" "reference/ (catálogo de terrenos + inventario de skills)"
 
-  # 4b. Compuerta del harness: el sintetizador lanza las lentes como subagente.
-  #     Con subagent_depth=1 (el default) falla el despacho con «Subagent depth
-  #     limit reached (1)». Se comprueba la config global primero y el proyecto
-  #     después: el proyecto solo necesita declararla si quiere un valor distinto.
-  local depth=0 where=""
-  for cfg in "${HOME}/.config/opencode/opencode.json" "$DEST/opencode.json" "$DEST/.opencode/opencode.json"; do
-    if [ -f "$cfg" ]; then
-      d=$(python3 -c "
-import json,sys
+  # Compuerta del harness: el sintetizador lanza las lentes como subagente.
+  # Con subagent_depth=1 (el default) falla el despacho. Vive en la config GLOBAL.
+  local depth=0
+  if [ -f "$CFG/opencode.json" ]; then
+    depth=$(python3 -c "
+import json
 try:
-    print((json.load(open('$cfg')).get('experimental') or {}).get('subagent_depth') or 0)
+    print((json.load(open('$CFG/opencode.json')).get('experimental') or {}).get('subagent_depth') or 0)
 except Exception:
     print(0)" 2>/dev/null || echo 0)
-      if [ "${d:-0}" -gt 0 ]; then depth="$d"; where="$cfg"; fi
-    fi
-  done
+  fi
   echo
   if [ "${depth:-0}" -ge 2 ]; then
-    hr "OK" "subagent_depth=$depth en $where"
+    hr "OK" "subagent_depth=$depth en $CFG/opencode.json"
   else
-    hr "AVISO" "falta experimental.subagent_depth>=2"
-    echo "         El sintetizador lanza las lentes como subagente; con el default"
-    echo "         (1) el despacho falla y las siete lentes quedan 'not run'."
-    echo "         Ponlo en la config GLOBAL, no en cada proyecto:"
-    echo "           ~/.config/opencode/opencode.json → \"experimental\": {\"subagent_depth\": 2}"
-    echo "         Un proyecto solo lo declara si quiere otro valor."
-    echo "         'experimental' no se recarga al guardar: hace falta"
-    echo "         'opencode service restart' para que surta efecto."
+    hr "AVISO" "falta experimental.subagent_depth>=2 en $CFG/opencode.json"
+    echo "         Sin él, el sintetizador falla al despachar las lentes."
   fi
 
   cat <<EOF
 
   ────────────────────────────────────────────────────────────────
-  Instalado. Uso:
+  Instalado. Uso (en cualquier proyecto, sin instalar nada dentro):
 
+    /hands <diseño>                  ejecutar un diseño aprobado
     /goldfish <documento>            revisión en 5 fases + verificación
     /goldfish-verify <documento>     ¿dice la verdad? (gratis, sin terminal)
     /goldfish-drift <directorio>     deriva doc ↔ código en lote
     /goldfish-draft <tema>           redactar una especificación
     /goldfish-resolve <informe>      resolver hallazgos
     /goldfish-brainstorm <idea>      atacar la idea antes de escribirla
+    /goldfish-loop <informe>         iterar con rondas supervisadas
 
-  Comprueba en cualquier momento que nada se ha desviado de la fuente:
+  El proyecto solo aporta su trabajo y su estado (.goldfish/). Comprueba que la
+  instalación no se ha desviado de la fuente:
 
-    $(cd "$SRC" && pwd)/install.sh doctor
+    $SRC/install.sh doctor
 
   Efecto en la PRÓXIMA sesión: el catálogo de subagentes se lee al arrancar.
 EOF
 }
 
 do_uninstall() {
-  local DEST="$1"
   echo
-  echo "  goldfish ✗ $DEST"
+  echo "  goldfish + hands ✗ $CFG"
   echo "  ────────────────────────────────────────────────────────────────"
   local n=0
-  for a in "${AGENTS[@]}"; do
-    f="$DEST/.opencode/agents/$a.md"
-    if [ -f "$f" ]; then rm "$f"; hr "quitado" ".opencode/agents/$a.md"; n=$((n+1)); fi
-  done
   for c in "${COMMANDS[@]}"; do
-    f="${HOME}/.config/opencode/commands/$c.md"
-    if [ -f "$f" ]; then rm "$f"; hr "quitado" "~/.config/opencode/commands/$c.md"; n=$((n+1)); fi
+    f="$CFG/commands/$c.md"; [ -f "$f" ] && rm "$f" && n=$((n+1))
   done
-  if [ -d "$DEST/.goldfish" ]; then rm -rf "$DEST/.goldfish"; hr "quitado" ".goldfish/"; n=$((n+1)); fi
-  registry_remove "$DEST"
-
-  # Los comandos son GLOBALES: los comparten todos los proyectos instalados.
-  # Si queda alguno en el registro, se restauran (y se avisa); si era el último
-  # registrado, se quedan quitados.
-  local quedan=0
-  if [ -f "$REG" ]; then quedan=$(grep -c . "$REG" 2>/dev/null || true); quedan=${quedan:-0}; fi
-  if [ "${quedan:-0}" -gt 0 ]; then
-    echo
-    echo "  AVISO: los comandos globales se acaban de quitar, pero todavía hay"
-    echo "         $quedan proyecto(s) registrado(s) que los usan. Restaurando…"
-    for c in "${COMMANDS[@]}"; do
-      cp "$SRC/commands/$c.md" "${HOME}/.config/opencode/commands/$c.md"
-    done
-    hr "restaurados" "comandos globales ($quedan proyectos siguen usándolos)"
-  else
-    hr "sin proyectos" "no queda ninguno registrado: los comandos globales se van"
-  fi
-  [ "$n" -eq 0 ] && hr "nada que quitar" "goldfish no estaba instalado aquí"
+  for a in "${AGENTS[@]}"; do
+    f="$CFG/agents/$a.md"; [ -f "$f" ] && rm "$f" && n=$((n+1))
+  done
+  for s in "${SCRIPTS[@]}"; do
+    f="$CFG/scripts/$s"; [ -f "$f" ] && rm "$f" && n=$((n+1))
+  done
+  for t in "${TOOL[@]}"; do
+    f="$CFG/goldfish/$t"; [ -f "$f" ] && rm "$f" && n=$((n+1))
+  done
+  for c in "${CONTRACTS[@]}"; do
+    f="$CFG/goldfish/$c"; [ -f "$f" ] && rm "$f" && n=$((n+1))
+  done
+  for s in "${STANDARDS[@]}"; do
+    f="$CFG/goldfish/standards/$s"; [ -f "$f" ] && rm "$f" && n=$((n+1))
+  done
+  [ -f "$CFG/reference/skills-flujo.md" ] && rm "$CFG/reference/skills-flujo.md" && n=$((n+1))
+  for f in "$CFG/reference/terrenos/"*.json; do
+    [ -f "$f" ] && rm "$f" && n=$((n+1))
+  done
+  hr "quitadas" "$n pieza(s) de $CFG"
+  echo "  El estado de los proyectos (.goldfish/) no se toca: es trabajo, no instalación."
   echo
-  echo "  goldfish desinstalado de $DEST"
 }
 
 do_doctor() {
-  local projects=("$@") bad=0 total=0
-  if [ "${#projects[@]}" -eq 0 ]; then
-    if [ -f "$REG" ]; then mapfile -t projects < "$REG"; fi
-  fi
+  local bad=0 total=0
+
+  check_pair() { # etiqueta, fuente, destino
+    local label="$1" src="$2" dst="$3"
+    total=$((total+1))
+    if [ ! -f "$dst" ]; then hr "FALTA" "$label"; bad=$((bad+1)); return; fi
+    if [ "$(sha "$src")" = "$(sha "$dst")" ]; then hr "OK" "$label"; else hr "DIFF" "$label"; bad=$((bad+1)); fi
+  }
+
   echo
   echo "  goldfish doctor — instalado vs fuente ($SRC)"
   echo "  ────────────────────────────────────────────────────────────────"
 
-  check_pair() { # etiqueta, fichero fuente, fichero destino
-    local label="$1" src="$2" dst="$3" a b
-    total=$((total+1))
-    if [ ! -f "$dst" ]; then hr "FALTA" "$label"; bad=$((bad+1)); return; fi
-    a="$(sha "$src")"; b="$(sha "$dst")"
-    if [ "$a" = "$b" ]; then hr "OK" "$label"; else hr "DIFF" "$label"; bad=$((bad+1)); fi
-  }
-
-  # comandos globales: siempre se comprueban
-  for c in "${COMMANDS[@]}"; do
-    check_pair "comando global $c" "$SRC/commands/$c.md" "${HOME}/.config/opencode/commands/$c.md"
-  done
-
-  if [ "${#projects[@]}" -eq 0 ]; then
-    hr "aviso" "ningún proyecto en el registro; pasa uno: ./install.sh doctor /ruta"
-  fi
-
-  for p in "${projects[@]}"; do
-    [ -d "$p" ] || { hr "FALTA" "proyecto $p no existe"; bad=$((bad+1)); continue; }
-    for a in "${AGENTS[@]}"; do
-      check_pair "$p .opencode/agents/$a.md" "$SRC/agents/$a.md" "$p/.opencode/agents/$a.md"
-    done
-    for t in "${TOOL[@]}"; do
-      check_pair "$p .goldfish/$t" "$SRC/$t" "$p/.goldfish/$t"
-    done
-    for s in "${STANDARDS[@]}"; do
-      check_pair "$p .goldfish/standards/$s" "$SRC/standards/$s" "$p/.goldfish/standards/$s"
-    done
-    # archivos extra: copias de versiones anteriores que la fuente ya no tiene.
-    # En .opencode/agents/ el proyecto puede tener agentes propios: solo cuenta
-    # como extra lo que empieza por goldfish (basura nuestra, no del anfitrión).
-    # En .goldfish/ el loop escribe loop_state.json en tiempo de ejecución:
-    # eso es estado, no deriva.
-    RUNTIME=("loop_state.json")
-    for d in "$p/.opencode/agents" "$p/.goldfish" "$p/.goldfish/standards"; do
-      [ -d "$d" ] || continue
-      for f in "$d"/*; do
-        [ -f "$f" ] || continue
-        b="$(basename "$f")"
-        case "$d" in
-          */agents)
-            case "$b" in goldfish*) ;; *) continue ;; esac
-            src="$SRC/agents/$b" ;;
-          */standards) src="$SRC/standards/$b" ;;
-          *) src="$SRC/$b" ;;
-        esac
-        [ -f "$src" ] && continue
-        case " ${RUNTIME[*]} " in *" $b "*) hr "runtime" "${f#$p/} (estado de ejecución, no deriva)"; continue ;; esac
-        hr "EXTRA" "${f#$p/} (no está en la fuente)"; bad=$((bad+1))
-      done
-    done
+  for c in "${COMMANDS[@]}"; do check_pair "comando $c" "$SRC/commands/$c.md" "$CFG/commands/$c.md"; done
+  for a in "${AGENTS[@]}"; do check_pair "agente $a" "$SRC/agents/$a.md" "$CFG/agents/$a.md"; done
+  for s in "${SCRIPTS[@]}"; do check_pair "motor $s" "$SRC/scripts/$s" "$CFG/scripts/$s"; done
+  for t in "${TOOL[@]}"; do check_pair "herramienta $t" "$SRC/$t" "$CFG/goldfish/$t"; done
+  for s in "${STANDARDS[@]}"; do check_pair "estándar $s" "$SRC/standards/$s" "$CFG/goldfish/standards/$s"; done
+  for c in "${CONTRACTS[@]}"; do check_pair "contrato $c" "$SRC/goldfish/$c" "$CFG/goldfish/$c"; done
+  check_pair "inventario de skills" "$SRC/reference/skills-flujo.md" "$CFG/reference/skills-flujo.md"
+  for f in "$SRC/reference/terrenos/"*; do
+    [ -f "$f" ] || continue
+    check_pair "terreno $(basename "$f")" "$f" "$CFG/reference/terrenos/$(basename "$f")"
   done
 
   echo "  ────────────────────────────────────────────────────────────────"
   printf '  %d comprobados · %d con problemas\n\n' "$total" "$bad"
-  [ "$bad" -eq 0 ] && echo "  Verde: todo lo instalado coincide con la fuente." \
-                  || echo "  Rojo: hay deriva. Reinstala con: $SRC/install.sh <proyecto>"
+  if [ "$bad" -eq 0 ]; then
+    echo "  Verde: todo lo instalado coincide con la fuente."
+  else
+    echo "  Rojo: hay deriva. Reinstala con: $SRC/install.sh"
+  fi
   [ "$bad" -eq 0 ]
 }
 
+do_check_project() {
+  local P; P="$(cd "$1" 2>/dev/null && pwd)" || { echo "no existe $1" >&2; exit 1; }
+  local n=0
+  echo
+  echo "  ¿copias del flujo dentro del proyecto? $P"
+  echo "  ────────────────────────────────────────────────────────────────"
+  for pat in ".opencode/commands/hands.md" ".opencode/commands/goldfish*.md" \
+             ".opencode/agents/goldfish-*.md" ".goldfish/verify.py" \
+             "scripts/hands-run.py" "scripts/hands-observer.py" "scripts/verify-hands.py"; do
+    for f in $P/$pat; do
+      [ -f "$f" ] || continue
+      hr "DERIVA" "${f#$P/} (vive en $CFG)"
+      n=$((n+1))
+    done
+  done
+  [ "$n" -eq 0 ] && hr "OK" "sin copias del flujo; solo estado y trabajo"
+  echo
+  [ "$n" -eq 0 ]
+}
+
 case "${1:-}" in
-  doctor)
-    shift; do_doctor "$@" ;;
-  --uninstall|uninstall)
+  doctor) shift; do_doctor ;;
+  --uninstall|uninstall) do_uninstall ;;
+  check-project)
     shift
-    [ -n "${1:-}" ] || { echo "uso: $0 --uninstall /ruta/al/proyecto" >&2; exit 1; }
-    DEST="$(norm "$1")" || { echo "no existe $1" >&2; exit 1; }
-    do_uninstall "$DEST" ;;
-  "")
-    echo "uso: $0 </ruta/al/proyecto [--uninstall]> | doctor [proyecto...]" >&2; exit 1 ;;
-  *)
-    DEST="$(norm "$1")" || { echo "no existe $1" >&2; exit 1; }
-    if [ "${2:-}" = "--uninstall" ]; then do_uninstall "$DEST"; else do_install "$DEST"; fi ;;
+    [ -n "${1:-}" ] || { echo "uso: $0 check-project /ruta/al/proyecto" >&2; exit 1; }
+    do_check_project "$1" ;;
+  "") do_install ;;
+  *) echo "uso: $0 [doctor|--uninstall|check-project DIR]" >&2; exit 1 ;;
 esac

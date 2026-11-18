@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "nombre": "bun-opencode",
+  "raiz": "/ruta/al/opencode",
+  "fuentes": {
+    "extensiones": [".ts", ".tsx", ".json"],
+    "glob": "packages/**/*.ts"
+  },
+  "runtime": {
+    "artefacto": null,
+    "ayuda": "terreno sin artefacto de runtime declarado: la comprobación de frescura es N/A"
+  },
+  "suite": {
+    "comando": "bun test",
+    "patrones": [
+      "(?P<passed>\\d+)\\s+pass\\b",
+      "(?P<failed>\\d+)\\s+fail\\b"
+    ]
+  },
+  "migraciones": null,
+  "db": null,
+  "impresion_prohibida": {
+    "ambito": "packages/**/*.ts",
+    "patron": "\\bconsole\\.log\\(",
+    "excluir": ["/test/", ".test.ts"]
+  }
+}

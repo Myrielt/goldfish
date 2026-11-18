@@ -1,7 +1,7 @@
 ---
 description: Probador de Disposición para Implementación. Aplica la Regla de Decisión Cero y el estándar de disposición: ¿puede un ingeniero construir esto sin preguntar nada? Detecta ambigüedades que producirán dos códigos distintos.
 mode: subagent
-model: nvidia/stepfun-ai/step-5-preview
+model: nvidia/nvidia/nemotron-3-ultra-550b-a55b
 temperature: 0.2
 permission:
   read: allow
@@ -59,6 +59,9 @@ Además:
 
 ## Formato de salida
 
+> Contrato de hallazgo: `~/.config/opencode/goldfish/plantilla-hallazgo.md`. Es la fuente
+> única de campos obligatorios y topes; no lo repitas ni lo cambies aquí.
+
 Por hallazgo: **Severidad** [🔴 Blocker | 🟡 Major | 🟢 Nit] · **Ámbito** ·
 **Frase literal ambigua** · **Lectura A / Lectura B** · **Consecuencia de cada
-una**. Máximo 70 palabras.
+

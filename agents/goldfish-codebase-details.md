@@ -1,7 +1,7 @@
 ---
 description: Verificador de Coincidencia con el Código. Contrasta cada fichero, símbolo, endpoint y campo que el documento nombra contra el estado REAL del repo, con file:line. Detecta deriva doc↔código.
 mode: subagent
-model: nvidia/stepfun-ai/step-5-preview
+model: nvidia/nvidia/nemotron-3-ultra-550b-a55b
 temperature: 0.1
 permission:
   read: allow
@@ -53,7 +53,10 @@ del texto no es evidencia.
 
 ## Formato de salida
 
+> Contrato de hallazgo: `~/.config/opencode/goldfish/plantilla-hallazgo.md`. Es la fuente
+> única de campos obligatorios y topes; no lo repitas ni lo cambies aquí.
+
 Por hallazgo: **Severidad** [🔴 Blocker | 🟡 Major | 🟢 Nit] · **Ámbito** ·
 **El doc dice** (cita literal) · **El código dice** (`file:line`) · **Qué manda**.
 Este es el informe más valioso de todos: sé exhaustivo y preciso. Máximo 80
-palabras por hallazgo, 1.000 tokens de total.
+

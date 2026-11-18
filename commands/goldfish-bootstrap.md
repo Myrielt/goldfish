@@ -36,7 +36,9 @@ falta, qué miente y qué está viejo. Es la misma pregunta que
 
 Si el árbol tiene **más de 15 directorios con código**, **para y pregunta**
 antes de seguir. Una pregunta, con opciones: `seguir con el árbol completo` /
-`limitar a <N> directorios` / `cancelar`.
+`limitar a <N> directorios` / `cancelar`. Las opciones van en la voz al
+operador (`~/.config/opencode/goldfish/voz-operador.md`), con la consecuencia de cada
+una.
 
 No es un capricho: por encima de ese tamaño el trabajo se reparte entre
 subagentes y cada uno ve una parte. El operador tiene que saber que eso va a
@@ -73,8 +75,10 @@ Por cada directorio, en orden:
 3. **Contrasta contra la realidad** con dos fuentes:
    - `verify.py` en modo documento, contra el README de ese directorio:
      ```bash
-     python3 <repo>/.goldfish/verify.py "<dir>/README.md" --json /tmp/gf_boot.json
+     python3 <verify.py> "<dir>/README.md" --json /tmp/gf_boot.json
      ```
+     (<verify.py> se resuelve como en el paso 1 de /goldfish-verify: el del
+     port, no una copia local.)
      Las filas `FALSE` y `STALE` son hallazgos medidos.
    - `goldfish-codebase-details` sobre el README y el directorio: extrae los
      símbolos públicos reales (ficheros, funciones, structs, rutas, tablas) con
@@ -116,6 +120,9 @@ Un artefacto: `goldfish_bootstrap_report.md`.
 (orden de directorios por los que más merece la pena escribir un README,
 con el motivo en una línea)
 ```
+
+La entrega al operador cumple `~/.config/opencode/goldfish/voz-operador.md`: ruta del
+informe y traducción en 3-5 líneas.
 
 ## Paso 5 — Escribir lo que falta (solo con `--escribir`)
 
@@ -165,4 +172,5 @@ si el enlace era la única forma de llegar al símbolo).
 
 Nada de lisonja. Ni adverbios decorativos. Ni disculpas. Crítica primero. Un
 artefacto por entrega. No escribas código. No hagas commits: los cambios los revisa y versiona el
-operador.
+operador. Ni términos internos sin traducir en mensajes al operador: esa voz
+la fija `~/.config/opencode/goldfish/voz-operador.md`.

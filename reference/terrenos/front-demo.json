@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "nombre": "front-demo",
+  "raiz": "/ruta/al/proyecto/frontend",
+  "fuentes": {
+    "extensiones": [".ts", ".tsx"],
+    "glob": "src/**/*.{ts,tsx}"
+  },
+  "runtime": {
+    "artefacto": "dist",
+    "ayuda": "npm run build antes de concluir nada de runtime; dist más viejo que la fuente tocada = no hay conclusión posible"
+  },
+  "suite": {
+    "comando": "npm test",
+    "patrones": [
+      "Tests\\s+(?:(?P<failed>\\d+) failed \\| )?(?P<passed>\\d+) passed"
+    ]
+  },
+  "migraciones": null,
+  "db": null,
+  "impresion_prohibida": {
+    "ambito": "src/**/*.{ts,tsx}",
+    "patron": "\\bconsole\\.(log|debug|info|warn)\\(",
+    "excluir": ["/tests/", ".test.", "/scripts/", "/e2e/"]
+  }
+}

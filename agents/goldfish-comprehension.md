@@ -1,7 +1,7 @@
 ---
 description: Lector Naive (Comprehension). Audita que el documento se entienda solo, sin conocimiento institucional no declarado. Su técnica distintiva es el PARAFRASO OBLIGATORIO: si no puede parafrasear una sección, esa sección es un Blocker.
 mode: subagent
-model: nvidia/stepfun-ai/step-5-preview
+model: nvidia/nvidia/nemotron-3-ultra-550b-a55b
 temperature: 0.1
 permission:
   read: allow
@@ -60,6 +60,9 @@ No marques términos generales de ingeniería.
 
 ## Formato de salida
 
+> Contrato de hallazgo: `~/.config/opencode/goldfish/plantilla-hallazgo.md`. Es la fuente
+> única de campos obligatorios y topes; no lo repitas ni lo cambies aquí.
+
 Empieza con los dos bloques de parafraseo, **literalmente**. Después, por
 hallazgo: **Severidad** · **Ámbito** (sección, término o líneas) ·
-**Discrepancia y fundamento**. Máximo 60 palabras por hallazgo.
+

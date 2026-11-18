@@ -16,12 +16,15 @@ verificado.
 
 ## Paso 1 — Localizar el verificador
 
-Busca, en este orden, y usa el primero que exista:
+El verificador es **del port, no del proyecto**. Úsalo en este orden:
 
-1. `<directorio-del-documento>/.goldfish/verify.py`
-2. `<raíz-del-repo>/.goldfish/verify.py`
-3. El `verify.py` que acompaña a este comando (el repo del port: si este comando
-   se lanzó desde un clon, usa el del **mismo** clon; no inventes una ruta).
+1. El `verify.py` global del port: el directorio `goldfish/` hermano del
+   directorio donde vive este comando. Si no está, dilo: el port está mal
+   instalado.
+2. `<raíz-del-repo>/.goldfish/verify.py` — **solo si el proyecto instaló una
+   copia a propósito**. Si existe, dilo en una línea: una copia local puede
+   divergir del global en silencio, y esa divergencia ya costó un chequeo nuevo
+   que no llegó al resto de los proyectos.
 
 Si no hay ninguno, dilo y para: sin verificador no hay medición.
 
@@ -43,7 +46,8 @@ la señal de "el documento miente".
 ## Paso 3 — Presentar en claro
 
 **Nunca vuelques el JSON ni la salida cruda.** Traduce cada fila a lenguaje
-plano. Ordena así:
+plano y cierra en la voz al operador (`~/.config/opencode/goldfish/voz-operador.md`):
+qué está mal, qué significa para el trabajo y qué toca decidir. Ordena así:
 
 ### 0. Reglas del proyecto violadas (`rules.<id>`)
 
@@ -110,4 +114,6 @@ al operador.
 ## Prohibiciones
 
 Sin lisonja. Sin adverbios decorativos. Sin disculpas. Crítica primero. No
-volcados de JSON al chat. Un artefacto por entrega.
+volcados de JSON al chat. Un artefacto por entrega. Ni estado del arnés ni
+términos internos sin traducir en mensajes al operador: esa voz la fija
+`~/.config/opencode/goldfish/voz-operador.md`.

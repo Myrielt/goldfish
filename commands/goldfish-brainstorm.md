@@ -54,9 +54,13 @@ El sintetizador deduplica, agrupa por severidad, y escribe `concepts_brief.md`:
 
 ## Paso final
 
-Di solo la ruta de `concepts_brief.md` y ofrece:
+Entrega en la voz al operador (`~/.config/opencode/goldfish/voz-operador.md`): la ruta
+de `concepts_brief.md` y, en 3-5 líneas en cristiano, qué encontraron las
+revisiones —lo que más pesa y la tensión que hay que conocer—. Luego la
+decisión:
 
-- 0: `Refinar el concepto`
-- 1: `Pasar a /goldfish-draft con este brief`
+- 0: `Quedarnos con la idea y refinarla` (descripción: qué cambiaría)
+- 1: `Escribir ya la especificación` (descripción: se redacta
+  `docs/designs/<tema>.md` sección a sección, con tu visto bueno; `/goldfish-draft`)
 
 Sin lisonja. Crítica primero. Un artefacto por entrega.

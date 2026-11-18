@@ -1,7 +1,7 @@
 ---
 description: Validador Estructural. Comprueba jerarquía de cabeceras, plantilla obligatoria y formato markdown del documento. Lente rígida del patrón Elefante/Pez.
 mode: subagent
-model: nvidia/stepfun-ai/step-5-preview
+model: nvidia/nvidia/nemotron-3-ultra-550b-a55b
 temperature: 0.1
 permission:
   read: allow
@@ -49,5 +49,8 @@ jerarquía de cabeceras y las convenciones de formato.
 
 ## Formato de salida
 
+> Contrato de hallazgo: `~/.config/opencode/goldfish/plantilla-hallazgo.md`. Es la fuente
+> única de campos obligatorios y topes; no lo repitas ni lo cambies aquí.
+
 Por hallazgo: **Severidad** [🔴 Blocker | 🟡 Major | 🟢 Nit] · **Ámbito** (líneas o
-cabecera) · **Discrepancia** y fundamento. Máximo 50 palabras por hallazgo.
+cabecera) · 

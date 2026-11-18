@@ -16,7 +16,9 @@ desde la conversación.
 2. **Compuertas de consenso**: confirma con el usuario en cada transición. No
    guardes ni avances sin su "adelante".
 3. **UNA pregunta a la vez.**
-4. **Sin resúmenes** de cierre: ni "resumen del trabajo" ni checklist de reglas.
+4. **Sin resúmenes de vanidad**: ni "resumen del trabajo" ni checklist de
+   reglas. La entrega al operador es otra cosa: cumple
+   `~/.config/opencode/goldfish/voz-operador.md` (qué pasó, qué se decide, qué sigue).
 5. **Auditoría de contradicción**: si lo que pide el usuario contradice lo
    acordado, **no toques ficheros**. Señálalo en texto y pide resolución.
 
@@ -34,8 +36,8 @@ Produce `docs/designs/<tema>.md` con los dos rangos semánticos ya separados:
 ```markdown
 # <Tema>
 
-## Problema y objetivo          ← FeatureRange empieza aquí
-(frase que se pueda pegar en un ticket)
+## Norte                        ← FeatureRange empieza aquí
+(problema, objetivo e invariantes: si se pierden, el documento dejó de ser este)
 
 ## Alternativas consideradas
 (al menos una real, y por qué se descartó)
@@ -59,20 +61,31 @@ Produce `docs/designs/<tema>.md` con los dos rangos semánticos ya separados:
 **Regla de altitude**: en `FeatureRange` prohibido el detalle de implementación
 (variables, helpers menores, pseudocódigo). Eso vive en `DetailedRange`.
 
+**Contrato con las manos**: este fichero es el `TargetDesign` que exigirá
+`/hands` (puerta `diseño`, `~/.config/opencode/scripts/hands-run.py`): sección Norte (o
+`## Problema y objetivo`, alias aceptado por la puerta) más
+`## Detailed Implementation Plan`, escrito en `docs/designs/` de este repo. Un
+diseño fuera del árbol o sin esas secciones no tiene puerta de entrada, y las
+manos lo rechazarán aunque el cerebro lo haya aprobado.
+
 ## Paso 3 — Pausar por secciones
 
-Tras cada sección, para y pregunta:
+Tras cada sección, para y pregunta en la voz al operador: primero, en 2-3
+líneas, qué quedó escrito y para qué sirve; después la decisión, con la
+consecuencia de cada opción:
 
-- 0: `Sección correcta, seguir con la siguiente`
+- 0: `Seguir con la siguiente` (descripción: qué sección viene y qué cierra)
 - 1: `Corregir esta sección`
-- 2: `Pausar aquí`
+- 2: `Pausar aquí` (descripción: dónde queda el borrador y cómo se retoma)
 
 No acumules secciones sin feedback. Un borrador de 6 secciones escrito de golpe es
 un prompt disfrazado de especificación.
 
 ## Paso 4 — Entregar y ceder el turno
 
-Escribe el fichero, di solo la ruta, y sugiere:
+Escribe el fichero y entrega en la voz al operador
+(`~/.config/opencode/goldfish/voz-operador.md`): qué es el documento y qué toca después;
+con la ruta y el comando sugerido:
 
 ```
 /goldfish docs/designs/<tema>.md

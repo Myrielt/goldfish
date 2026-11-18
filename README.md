@@ -17,18 +17,22 @@ mirar aquí; `install.sh doctor` comprueba que las copias siguen siendo fieles.
 
 ```
 /ruta/al/goldfish (fuente única)          destino que escribe install.sh
-  agents/     (11 agentes)      →      <proyecto>/.opencode/agents/
-  commands/   (5 comandos)      →      ~/.config/opencode/commands/   (global)
-  verify.py                      →      <proyecto>/.goldfish/
-  test_verify.py                 →      <proyecto>/.goldfish/
-  acceptance.sh                  →      <proyecto>/.goldfish/
-  standards/   (5 estándares)    →      <proyecto>/.goldfish/standards/
+  commands/   (9 comandos)     →      ~/.config/opencode/commands/
+  agents/     (15 agentes)      →      ~/.config/opencode/agents/
+  scripts/    (motor de /hands) →      ~/.config/opencode/scripts/
+  goldfish/   (contratos)       →      ~/.config/opencode/goldfish/
+  reference/  (catálogo)        →      ~/.config/opencode/reference/
+  verify.py, test_verify.py, acceptance.sh,
+  standards/, rules.universales.json
+                                →      ~/.config/opencode/goldfish/
 ```
 
-Los comandos viven en el directorio global para que valgan en todos los
-proyectos; los agentes y la herramienta viven en cada proyecto porque OpenCode
-los lee de ahí. Eso son **destinos**, no fuentes: ningún fichero de esos tres
-árboles se edita jamás a mano.
+**Todo se instala en la configuración global de OpenCode.** Ningún proyecto
+recibe copias del flujo: el proyecto solo aporta su trabajo y su estado
+(`.goldfish/`: runs, worktrees, memoria). Esos tres árboles son **destinos**, no
+fuentes: ningún fichero se edita jamás a mano. `install.sh doctor` comprueba que
+las copias siguen siendo fieles y `install.sh check-project DIR` señala copias
+del flujo que hayan quedado dentro de un proyecto.
 
 ## Piezas
 

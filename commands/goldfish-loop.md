@@ -112,7 +112,7 @@ Ejecuta el protocolo de `/goldfish-resolve` **dentro de esta ronda**:
   verificar**:
 
   ```bash
-  python3 <repo>/.goldfish/verify.py "$TargetFile" --json /tmp/goldfish_loop.json
+  python3 ~/.config/opencode/goldfish/verify.py "$TargetFile" --json /tmp/goldfish_loop.json
   ```
 
   Si el contador de `FALSE` **no baja**, el arreglo no es un arreglo: revierte
@@ -141,14 +141,23 @@ Con la lista de esta ronda y el estado, decide:
 | Se alcanza `MaxRondas` | Termina con los hallazgos abiertos listados por severidad. Pregunta: `aceptar y seguir` / `una ronda más` / `volver a redactar`. |
 | Churn detectado | Termina la ronda y **avisa**: el arreglo anterior no cuajó. Pregunta qué hacer. |
 
+Las opciones de esas confirmaciones se redactan en la voz al operador
+(`~/.config/opencode/goldfish/voz-operador.md`): la consecuencia de cada una primero.
+
 **Turn-taking**: al terminar una ronda, **para**. No empieces la siguiente sin
 que el operador lo pida. Preguntar al final de cada ronda es lo que hace que
 el ciclo sea supervisable; un loop que se auto-continúa hasta "converger" se
-pasa de listo.
+pasa de listo. El mensaje de fin de ronda cumple la voz al operador: qué vio
+la ronda (traducido), qué se aplicó y la decisión.
 
 ## Paso 7 — Informe final
 
-Un artefacto: `goldfish_loop_report.md`.
+Un artefacto: `docs/auditorias/goldfish-loop-<tema>-<fecha>.md` (la convención
+de AGENTS.md; `goldfish_loop_report.md` en el directorio de trabajo queda como
+copia de la ronda, no como el informe). Ese fichero es además la **evidencia de
+aprobación** que consume `/hands`: las manos arrancan con
+`--approved docs/auditorias/goldfish-loop-<tema>-<fecha>.md`, y sin ese
+artefacto no hay puerta registrada.
 
 ```markdown
 # Resultado del ciclo
@@ -174,8 +183,18 @@ Un artefacto: `goldfish_loop_report.md`.
 
 Cierra con el delta medido: `FALSE: <inicial> → <final>`.
 
+## Cierre — estado del flujo
+
+El informe del ciclo es el último artefacto, no el último acto. Corre
+`git status --short` y `git log --oneline @{u}..`: si el working tree está sucio,
+el ciclo no cierra limpio. Commitea lo del ciclo (aprobación genérica del
+operador, 2026-11-13). Si tocaste el kit (`~/goldfish`), reinstala con
+`~/goldfish/install.sh` y comprueba con `doctor`. El push se reporta y espera:
+nunca es automático.
+
 ## Prohibiciones
 
 Nada de lisonja. Ni adverbios decorativos. Ni disculpas. Crítica primero. Un
 artefacto por entrega, nunca un volcado al chat. No apliques nada sin la
-aprobación del operador.
+aprobación del operador. Ni vocabulario interno sin traducir en mensajes al
+operador: esa voz la fija `~/.config/opencode/goldfish/voz-operador.md`.

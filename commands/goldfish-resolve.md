@@ -91,10 +91,14 @@ pudo hacer.
 aplices nada sin que el operador lo apruebe. Muestra la lista de `PROPOSE FIX`
 propuestos y para:
 
-- 0: `aplicar todos los PROPOSE FIX`
-- 1: `aplicar uno a uno, con confirmación` (desglose interactivo)
-- 2: `no aplicar nada; solo el informe`
-- 3: `descartar los ESCALATE y revisar`
+- 0: `Aplicar todas las correcciones` (en la voz al operador, con qué cambia
+  cada una en una línea)
+- 1: `Revisarlas una a una`
+- 2: `No aplicar nada; solo el informe`
+- 3: `Revisar aparte los que necesitan decisión tuya`
+
+Las opciones van en la voz al operador (`~/.config/opencode/goldfish/voz-operador.md`):
+la consecuencia primero, el término interno fuera.
 
 Tras la respuesta, **cede el turno con cero herramientas**. El informe del
 Paso 4 se escribe después de aplicar, no antes.
@@ -108,7 +112,7 @@ Por cada `PROPOSE FIX` aprobado:
 
 1. Aplica el cambio.
 2. **Vuelve a verificar inmediatamente**:
-   `python3 <repo>/.goldfish/verify.py "$TargetFile" --json goldfish_verify_report.json`
+   `python3 ~/.config/opencode/goldfish/verify.py "$TargetFile" --json goldfish_verify_report.json`
 3. **Regla del contador**: el número de `FALSE` **no debe subir**. Si el
    arreglo atacaba una fila `FALSE` concreta, además **debe bajar**. Un
    `PROPOSE FIX` sobre un hueco de comprensión o una crítica de diseño no toca
@@ -166,7 +170,7 @@ memoria de uso.
 ## Paso 6 — Promover lo que se repite
 
 Antes de cerrar, mira `.goldfish/learned.json` (regenera con
-`python3 .goldfish/verify.py --learn`):
+`python3 ~/.config/opencode/goldfish/verify.py --learn`):
 
 | Señal | Qué hace |
 |---|---|
@@ -185,4 +189,5 @@ auditable por nadie que no estuviera en la sesión.
 ## Prohibiciones
 
 Sin lisonja. Sin disculpas. Sin "(Recomendado)". Crítica primero. Un artefacto por
-entrega.
+entrega. Ni vocabulario interno sin traducir en mensajes al operador: esa voz
+la fija `~/.config/opencode/goldfish/voz-operador.md`.

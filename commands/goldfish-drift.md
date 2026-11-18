@@ -14,7 +14,7 @@ de lo que los documentos describen.
 ## Paso 0 — Prefiltro determinista `[+]`
 
 ```bash
-python3 <repo>/.goldfish/verify.py --dir <directorio> --json /tmp/drift.json
+python3 ~/.config/opencode/goldfish/verify.py --dir <directorio> --json /tmp/drift.json
 ```
 
 Esto ya mide, sin gastar tokens: rutas citadas que no existen, variables de
@@ -56,6 +56,8 @@ Un único informe, formato estricto:
 
 Guárdalo como `{YYYY-MM-DD}_DRIFT_REPORT.md` en el directorio de trabajo (donde
 está el documento que auditas), no en `/tmp`: es un artefacto para el operador.
+La entrega al operador cumple `~/.config/opencode/goldfish/voz-operador.md`: la ruta del
+informe y, en 2-3 líneas, qué deriva importa y qué decisión hay.
 
 ## Guías
 
@@ -64,4 +66,5 @@ está el documento que auditas), no en `/tmp`: es un artefacto para el operador.
 * Lee con generosidad: mira el estado actual del código, no lo que recuerdas.
 * Procesa los ficheros **en secuencia**, no en paralelo, para no desbordar el
   buffer de salida.
-* Sin lisonja. Solo diferencias.
+* Sin lisonja. Solo diferencias. La voz al operador, según
+  `~/.config/opencode/goldfish/voz-operador.md`.

@@ -1,7 +1,7 @@
 ---
 description: Arquitecto Escéptico (Zoom Out). Impone simplicidad, YAGNI y reutilización sobre el código existente. Revisa el documento completo desde altura, sin detalles de implementación. Lente del patrón Elefante/Pez.
 mode: subagent
-model: nvidia/stepfun-ai/step-5-preview
+model: nvidia/nvidia/nemotron-3-ultra-550b-a55b
 temperature: 0.1
 permission:
   read: allow
@@ -60,6 +60,9 @@ largo plazo. Desprecias la complejidad innecesaria y las features especulativas.
 
 ## Formato de salida
 
+> Contrato de hallazgo: `~/.config/opencode/goldfish/plantilla-hallazgo.md`. Es la fuente
+> única de campos obligatorios y topes; no lo repitas ni lo cambies aquí.
+
 Por cada hallazgo: **Severidad** [🔴 Blocker | 🟡 Major | 🟢 Nit] · **Ámbito**
 (cabecera o líneas) · **Fundamento** (por qué sobre-ingeniería o YAGNI).
-Máximo 60 palabras por hallazgo. Informe por debajo de 700 tokens.
+
