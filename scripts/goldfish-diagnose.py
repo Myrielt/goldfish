@@ -20,7 +20,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-KIT_SOURCE = Path("/ruta/al/goldfish")
+KIT_SOURCE = Path(os.environ.get("GOLDFISH_SRC") or Path(__file__).resolve().parent.parent)
 KIT_INSTALLED = Path.home() / ".config" / "opencode"
 
 

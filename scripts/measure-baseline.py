@@ -43,7 +43,7 @@ ROOT = Path(__file__).resolve().parent.parent
 HANDS = ROOT / "scripts" / "hands-run.py"
 TERRENOS = ROOT / "reference" / "terrenos"
 DEFAULT_DESIGN = ROOT / "reference" / "baseline" / "diseno-baseline.md"
-DEFAULT_REPO = Path("/ruta/al/proyecto")
+DEFAULT_REPO = Path(os.environ.get("GOLDFISH_REPO", "/ruta/al/proyecto"))
 BASE_DIR = ROOT / ".goldfish" / "baseline"
 LOGS = BASE_DIR / "logs"
 
@@ -610,7 +610,7 @@ def main() -> int:
                     help="modelo provider/model#variant (por defecto el free de este entorno; "
                          "cámbialo con --modelo o BASELINE_MODEL)")
     ap.add_argument("--opencode", default=os.environ.get("OPENCODE_BIN")
-                    or shutil.which("opencode") or "/ruta/al/opencode/bin/opencode")
+                    or shutil.which("opencode") or str(Path.home() / ".opencode" / "bin" / "opencode"))
     ap.add_argument("--runs", type=int, default=5,
                     help="corridas nuevas a ejecutar (por defecto 5; con --continuar se suman)")
     ap.add_argument("--continuar", default=None,

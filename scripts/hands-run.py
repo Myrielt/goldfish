@@ -54,8 +54,8 @@ def _preflight_or_repair() -> None:
     missing = [fn for fn in REQUIRED_FNS if fn not in globals()]
     if not missing:
         return
-    # Auto-reparar: reinstalar desde /ruta/al/goldfish (fuente versionada)
-    kit = Path("/ruta/al/goldfish")
+    # Auto-reparar: reinstalar desde el kit fuente (GOLDFISH_SRC o raíz del checkout)
+    kit = Path(os.environ.get("GOLDFISH_SRC") or Path(__file__).resolve().parent.parent)
     if not (kit / "scripts" / "hands-run.py").exists():
         sys.exit(f"preflight: funciones faltantes {missing} y no hay kit fuente en {kit}")
     import shutil as _sh
@@ -1022,7 +1022,8 @@ Skills: {', '.join(skills_list) or 'ninguna'}
 Trabaja en el worktree aislado: {wt_path}
 Comitea tus cambios cuando termines."""
 
-        opencode_bin = os.environ.get("OPENCODE_BIN") or shutil.which("opencode") or "/ruta/al/opencode/bin/opencode"
+        opencode_bin = (os.environ.get("OPENCODE_BIN") or shutil.which("opencode")
+                        or str(Path.home() / ".opencode" / "bin" / "opencode"))
         cmd = [opencode_bin, "run", "--standalone", "--agent", "tester",
                "--format", "json", "--auto", "--archived", prompt]
 
@@ -1095,13 +1096,14 @@ def cmd_review(a: argparse.Namespace) -> int:
             resultados_review[revisor] = {"estado": "fallido", "error": out.strip()[:200]}
             continue
 
-        opencode_bin = os.environ.get("OPENCODE_BIN") or shutil.which("opencode") or "/ruta/al/opencode/bin/opencode"
+        opencode_bin = (os.environ.get("OPENCODE_BIN") or shutil.which("opencode")
+                        or str(Path.home() / ".opencode" / "bin" / "opencode"))
         env = os.environ.copy()
         env["GOLDFISH_PROYECTO"] = str(PROYECTO)
         env["GOLDFISH_FLUJO"] = str(FLUJO)
 
         prompt = f"Revisa el commit {commit_integrado[:12]} para la tarea {a.tarea}. Ejecuta las comprobaciones de tu rol ({revisor}) y reporta hallazgos."
-        cmd = ["/ruta/al/opencode/bin/opencode", "run", "--standalone", "--agent", revisor,
+        cmd = [opencode_bin, "run", "--standalone", "--agent", revisor,
                "--format", "json", "--auto", "--archived", prompt]
 
         print(f"  Ejecutando {revisor}...")
@@ -1136,7 +1138,7 @@ def cmd_review(a: argparse.Namespace) -> int:
 
 def cmd_install(a: argparse.Namespace) -> int:
     """Instala el kit /hands en ~/.config/opencode/"""
-    kit_src = Path("/ruta/al/goldfish")
+    kit_src = Path(os.environ.get("GOLDFISH_SRC") or Path.cwd())
     kit_dst = Path.home() / ".config" / "opencode"
 
     if kit_dst.exists() and not a.force:
