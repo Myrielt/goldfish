@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "nombre": "rust-demo",
   "raiz": "/ruta/al/proyecto",
   "fuentes": {
@@ -15,6 +15,14 @@
     "patrones": [
       "test result: (?P<estado>\\w+)\\. (?P<passed>\\d+) passed; (?P<failed>\\d+) failed"
     ]
+  },
+  "test_mapping": {
+    "patron": "crates/domain/**/*.rs",
+    "filtro": "test result: (?P<estado>\\w+)\\. (?P<passed>\\d+) passed; (?P<failed>\\d+) failed"
+  },
+  "type_check": {
+    "comando": "cargo check --workspace --all-targets",
+    "directorio": "."
   },
   "migraciones": {
     "directorio": "migrations/sql",

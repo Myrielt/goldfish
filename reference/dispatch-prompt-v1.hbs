@@ -1,0 +1,35 @@
+---
+version: 1
+description: Plantilla de prompt para sub-agentes de dispatch (Etapa 1). Variables interpoladas por el runner.
+---
+# Prompt para sub-agente {{tarea_id}} (partición {{indice}}/{{total_subagentes}})
+
+**Directorio de trabajo (worktree):** {{worktree_path}}
+
+**Intención:** {{intencion}}
+
+**Ámbito de trabajo (toca):**
+{{#each toca}}
+- {{this}}
+{{/each}}
+
+**Lectura permitida (lee):**
+{{#each lee}}
+- {{this}}
+{{/each}}
+
+**Prohibido tocar (no_toca):**
+{{#each no_toca}}
+- {{this}}
+{{/each}}
+
+**Terreno:** {{terreno}}
+**Skills:** {{skills}}
+**Máximo de pasos:** {{max_steps}}
+
+**Reglas duras:**
+- Trabajas en el worktree aislado en `{{worktree_path}}`. Usa rutas ABSOLUTAS relativas a ese directorio para todas las operaciones de archivo (read, write, edit, glob, grep).
+- NO toques nada fuera de `toca`. `lee` es solo lectura. `no_toca` es bloqueante.
+- NO añadas dependencias. NO ejecutes cargo/tests/builds: el harness los corre después.
+- NO commitees ni hagas push.
+- Cuando termines, responde solo con la lista de ficheros que modificaste (rutas relativas al worktree).

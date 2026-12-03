@@ -54,6 +54,31 @@ producto, y el push. La razón es medible: un error que compilar habría cogido
 cuesta más que la media hora que la prisa ahorró. El Elefante sigue siendo el
 dueño del Norte: en emergencia, la deriva se declara al cierre con su peso.
 
+## Protocolo de bloqueo autónomo (medido el 2026-11-19)
+
+Un bloqueo técnico (runner roto, migración que falla, test flaky, worktree
+perdido) **no termina el turno ni espera al operador**. El circuito es:
+
+| Paso | Qué hace |
+|---|---|
+| 1 · Capturar | Contexto completo: run, tarea, terreno, comando, salida y código de salida (`hands-run.py status <tema>`). |
+| 2 · Diagnosticar | Invoca la lente Goldfish que corresponde con esa evidencia: `goldfish-codebase-details` si el fallo es doc↔código, `goldfish-implementation-readiness` si es ambiguo, `/goldfish-diagnose` si existe. |
+| 3 · Reparar | Aplica el fix más pequeño que elimina la causa, en el worktree del run. |
+| 4 · Reintentar | Repite el comando **una** vez. |
+| 5 · Continuar | Si pasa, el bucle sigue y el incidente solo se anota al cierre. |
+| 6 · Escalar | Si vuelve a fallar, escribe el hallazgo y continúa con la tarea siguiente; no bloquea el run entero. |
+
+Reglas duras:
+
+- El turno no se cierra con un bloqueo sin nombre. Silencio = defecto del flujo.
+- No se pide permiso para lo que la puerta de entrada ya aprobó.
+- **Nunca** se borra ni reescribe una rama, un worktree o un fichero del
+  operador. Rama ocupada → sufijo único con hora. Worktree existente → se
+  reutiliza solo si está limpio; si no, se aborta nombrando el path.
+- Un bloqueo que se repite dos veces es defecto del runbook: va al observador.
+- Si el bloqueo es de **diseño** (el plan no se puede construir sin decidir algo),
+  eso no es técnico: se escala al Elefante con un hallazgo.
+
 ## Paso 0 — Observar antes de operar (lazo de auto-mejora)
 
 ```bash
@@ -109,7 +134,9 @@ de `main`, nunca pisa el árbol del operador).
 ## Paso 2 — Preparación
 
 1. Rama `feat/<tema>` desde `main` (o `fix/`, `chore/` según el tipo dominante
-   del plan).
+   del plan). Si el nombre está ocupado, se usa `feat/<tema>-<fecha>-<hora>`:
+   **la rama existente no se toca**. Hands crea ramas y worktrees; nunca los
+   borra ni los reutiliza sucios.
 2. Copia las **invariantes del Norte** al runbook del turno. Si la ejecución
    rompe una, no se negocia en silencio: se para, se nombra la invariante y se
    escala al operador.

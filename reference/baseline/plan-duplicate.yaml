@@ -1,0 +1,19 @@
+version: 1
+tasks:
+  - id: modulo-a
+    toca:
+      - crates/domain/src/modulo_a.rs
+      - crates/domain/src/lib.rs
+    lee: []
+    no_toca: []
+    terreno: rust-demo
+    dependencias: []
+
+  - id: modulo-a
+    toca:
+      - crates/domain/src/modulo_b.rs
+      - crates/domain/src/lib.rs
+    lee: []
+    no_toca: []
+    terreno: rust-demo
+    dependencias: [modulo-a]

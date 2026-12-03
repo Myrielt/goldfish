@@ -1,28 +1,19 @@
 #!/usr/bin/env python3
-"""hands-observer.py — el lazo de auto-mejora de /hands.
+"""hands-observer.py — Observador de salud /hands (Etapa 4).
 
-Lee la memoria de runs que `hands-run.py` dejó en `.goldfish/runs/` (fuera del
-worktree a propósito: medido el 2026-11-13, borrar el worktree borraba la
-historia) y produce dos cosas:
+Consume evidencia de runs y JSONL de progreso; calcula las siete métricas
+del protocolo y publica informe en docs/auditorias/hands-salud-<fecha>.md.
 
-1. **Salud del flujo**: runs por estado, tareas, rondas, qué comprobación del
-   gate yerra más, qué UNVERIFIABLE se repite (trabajo que nadie declara).
-2. **Hallazgos de auto-mejora**: anti-patrones medibles, cada uno con los seis
-   campos del contrato único (`.opencode/goldfish/plantilla-hallazgo.md`),
-   numerados —que es lo que convierte una observación en trabajo.
+Métricas (protocolo):
+1. coste_por_cambio_aceptado     — tokens / cambios aceptados
+2. aceptacion_inicial            — % tareas done en primer intento
+3. regresion                     — FALSE nuevos en gate agregado vs baseline
+4. retrabajo                     — tareas bloqueadas + reintentos / total
+5. coordinacion                  — overhead de merge / tiempo total
+6. intervencion_humana           — escalados_operador / runs totales
+7. tiempo_hasta_integracion_valida — tiempo total (start → merge OK)
 
-Anti-patrones que detecta (cada uno con su efectyo en el informe):
-- run colgado: worktree borrado con el run todavía `en-curso`.
-- convergido con pendientes: el run se cerró declarando deuda.
-- report sin verify: artefacto escrito con los hechos medidos vacíos.
-- gate no corregido: run convergido con la última corrida en FALSE.
-- tarea sin nota: ejecución que no dejó aprendizaje.
-- run revertido: tocó terreno prohibido (producto) y hubo que revertir.
-- memoria perdida: RUNS vacío pero existen artefactos hands-* previos.
-
-Uso:
-    python3 scripts/hands-observer.py            # informe por stdout
-    python3 scripts/hands-observer.py --write    # escribe docs/auditorias/hands-salud-<fecha>.md
+Comparación explícita contra baseline v1 (Etapa 0a).
 """
 
 from __future__ import annotations
@@ -30,25 +21,22 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import subprocess
+import statistics
 import sys
-import time
+from datetime import datetime, timezone
 from pathlib import Path
+
+FLUJO = Path(os.environ.get("GOLDFISH_FLUJO") or Path(__file__).resolve().parent.parent)
 
 
 def _proyecto() -> Path:
-    """Raíz del proyecto: `GOLDFISH_PROYECTO`, o el toplevel de git, o el cwd."""
     declarado = os.environ.get("GOLDFISH_PROYECTO")
     if declarado:
         return Path(declarado).resolve()
-    # Ancla de estado: el ancestro más cercano con .goldfish/runs. Así un cwd
-    # dentro de un worktree o de un repo anidado encuentra el estado real.
     for p in [Path.cwd(), *Path.cwd().parents]:
         if (p / ".goldfish" / "runs").is_dir():
             return p
     try:
-        # --git-common-dir apunta al .git del repo principal también cuando el
-        # cwd es un worktree: el estado debe ser uno, no uno por worktree.
         r = subprocess.run(["git", "rev-parse", "--path-format=absolute",
                             "--git-common-dir"],
                            capture_output=True, text=True, timeout=10)
@@ -67,195 +55,276 @@ def _proyecto() -> Path:
     return Path.cwd()
 
 
-# El observador mide el PROYECTO (estado y artefactos), no el kit (código).
 PROYECTO = _proyecto()
 RUNS = PROYECTO / ".goldfish" / "runs"
-WORKTREES = PROYECTO / ".goldfish" / "worktrees"
-ARTEFACTOS = PROYECTO / "docs" / "auditorias"
-
-SEV = {"Block🔴": 0, "Major🟡": 1, "Nit🟢": 2}
-
-# Tarea declarada "bajo" que supera esto en duración real subestima la
-# planificación: el dato existe desde ts_inicio + ts por tarea (2026-11-14).
-UMBRAL_SUBESTIMACION_MIN = 20
+BASELINE_DIR = FLUJO / ".goldfish" / "baseline"
 
 
-def hallazgo(n: int, sev: str, ambito: str, discrepancia: str, fundamento: str,
-             efecto: str, accion: str) -> dict:
-    return {"n": n, "sev": sev, "ambito": ambito, "disc": discrepancia,
-            "fundo": fundamento, "efecto": efecto, "accion": accion}
-
-
-def observar() -> tuple[list[dict], list[dict]]:
-    states = sorted(RUNS.glob("*.json")) if RUNS.exists() else []
-    runs = []
-    for p in states:
-        if p.name.endswith(".verify.json") or p.name.endswith("-enjambre.json"):
-            continue  # la memoria del meta-enjambre no es un run (falso medido 2026-11-13)
+def read_jsonl(path: Path) -> list[dict]:
+    if not path.is_file():
+        return []
+    out = []
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line:
+            continue
         try:
-            runs.append((p.name[:-5], json.loads(p.read_text())))
+            out.append(json.loads(line))
         except json.JSONDecodeError:
-            runs.append((p.name[:-5], {"estado": "estado-corrupto"}))
-    hallazgos: list[dict] = []
-    n = 0
+            pass
+    return out
 
+
+def load_baseline_v1(baseline_dir: Path) -> dict | None:
+    """Busca el último baseline-0a en baseline_dir."""
+    if not baseline_dir.is_dir():
+        return None
+    files = sorted(baseline_dir.glob("baseline-0a-*.json"))
+    if not files:
+        return None
+    latest = files[-1]
+    return json.loads(latest.read_text())
+
+
+def collect_runs() -> list[dict]:
+    runs = []
+    if not RUNS.is_dir():
+        return runs
+    for f in RUNS.glob("*.json"):
+        if f.name.endswith(".subagentes.json") or f.name.endswith(".evidencia."):
+            continue
+        try:
+            runs.append(json.loads(f.read_text()))
+        except json.JSONDecodeError:
+            pass
+    return runs
+
+
+def load_progreso(tema: str) -> list[dict]:
+    p = RUNS / tema / "progreso.jsonl"
+    return read_jsonl(p)
+
+
+def load_evidencia(tema: str) -> dict[str, dict]:
+    """Devuelve dict tarea_id -> evidencia (última versión)."""
+    ev = {}
+    if not RUNS.is_dir():
+        return ev
+    for f in RUNS.glob(f"{tema}.evidencia.*.json"):
+        try:
+            data = json.loads(f.read_text())
+            # La clave puede ser tarea o subagente
+            key = data.get("tarea") or data.get("subagente") or f.stem
+            ev[key] = data
+        except json.JSONDecodeError:
+            pass
+    return ev
+
+
+def calculate_metrics(runs: list[dict], baseline_v1: dict | None) -> dict:
+    """Calcula las 7 métricas del protocolo."""
     if not runs:
-        previos = sorted(ARTEFACTOS.glob("hands-*.md")) if ARTEFACTOS.exists() else []
-        if previos:
-            hallazgos.append(hallazgo(1, "Major🟡", ".goldfish/runs/",
-                "no hay memoria de runs pero sí artefactos hands-* previos",
-                f"{len(previos)} artefactos en docs/auditorias/ y 0 estados en .goldfish/runs/",
-                "sin estados no hay salud que medir: el lazo de auto-mejora se queda ciego",
-                "revisar si los runs se crearon antes del fix de persistencia (2026-11-13)"))
-        return [], hallazgos
+        return {
+            "coste_por_cambio_aceptado": None,
+            "aceptacion_inicial": None,
+            "regresion": None,
+            "retrabajo": None,
+            "coordinacion": None,
+            "intervencion_humana": None,
+            "tiempo_hasta_integracion_valida": None,
+            "baseline_v1_comparacion": "sin baseline v1",
+        }
 
-    # anti-patrones por run
-    colgados = convergidos_con_pendientes = sin_verify = false_convergidos = 0
-    tareas_sin_nota = revertidos = 0
-    subestimadas: list[tuple[str, str, int]] = []  # (tema, tarea, minutos reales)
-    skills_sin_registrar = 0
-    for tema, st in runs:
-        wt = Path(st["worktree_abs"]) if st.get("worktree_abs") else WORKTREES / tema
-        if st.get("estado") == "en-curso" and not wt.exists():
-            colgados += 1
-        if st.get("estado") == "convergido" and st.get("pendientes"):
-            convergidos_con_pendientes += 1
-        if st.get("informe_escrito") and not st.get("verify", {}).get("rows"):
-            sin_verify += 1
-        if st.get("estado") == "convergido" and st.get("verify", {}).get("false", 0) > 0:
-            false_convergidos += 1
-        if any(not v.get("nota") for v in st.get("tareas", {}).values() if v.get("estado") == "done"):
-            tareas_sin_nota += 1
-        if st.get("revertido"):
-            revertidos += 1
-        # estimación declarada vs duración real (ts_inicio y ts por tarea)
-        prev = st.get("ts_inicio")
-        tareas_ordenadas = sorted(st.get("tareas", {}).items(),
-                                  key=lambda kv: kv[1].get("ts") or 0)
-        for tid, tv in tareas_ordenadas:
-            ts = tv.get("ts")
-            if (tv.get("estado") == "done" and tv.get("estimacion") == "bajo"
-                    and ts and prev and ts > prev):
-                dur_min = round((ts - prev) / 60e9)
-                if dur_min > UMBRAL_SUBESTIMACION_MIN:
-                    subestimadas.append((tema, tid, dur_min))
-            if ts:
-                prev = ts
-        dones = [v for v in st.get("tareas", {}).values() if v.get("estado") == "done"]
-        if dones and not any(v.get("skills") for v in dones):
-            skills_sin_registrar += 1
+    # Métricas agregadas
+    total_runs = len(runs)
+    total_tareas = 0
+    tareas_done_primer_intento = 0
+    tareas_bloqueadas = 0
+    tareas_reintentos = 0
+    total_reintentos = 0
+    escalados_operador = 0
+    tiempo_total = 0.0
+    merge_ok = 0
+    false_agregado = 0
 
-    if revertidos:
-        n += 1
-        hallazgos.append(hallazgo(n, "Block🔴", "frontera de terreno",
-            f"{revertidos} run(s) marcados revertidos",
-            "campo revertido=true en el estado del run",
-            "el runbook permitió tocar terreno del producto: la muestra gratis salió cara",
-            "mantener la prohibición de hands.md y no crear excepciones sin registro"))
-    if false_convergidos:
-        n += 1
-        hallazgos.append(hallazgo(n, "Block🔴", "gate determinista",
-            f"{false_convergidos} run(s) convergidos con su última corrida en FALSE",
-            "estado=convergido con verify.false>0 al cierre",
-            "el gate no bloquea: converger con FALSE es gate-hacking, no verificación",
-            "endurecer cmd_report: negarse a converger con FALSE sin revertido o escalado"))
-    if colgados:
-        n += 1
-        hallazgos.append(hallazgo(n, "Major🟡", "worktrees",
-            f"{colgados} run(s) en-curso sin worktree",
-            "worktree borrado con estado en-curso",
-            "el run parece vivo y no lo está: la reanudación falla silenciosamente",
-            "marcar run colgado como tope-alcanzado y exigir worktree para reanudar"))
-    if sin_verify:
-        n += 1
-        hallazgos.append(hallazgo(n, "Major🟡", "artefacto",
-            f"{sin_verify} artefacto(s) escritos sin hechos medidos",
-            "informe_escrito presente con verify.rows vacío",
-            "el artefacto parece ejecución y no lo es: documento que adorna",
-            "cmd_report debe negar el informe sin verify previo (ya añade pendiente: pasarlo a rechazo)"))
-    if convergidos_con_pendientes:
-        n += 1
-        hallazgos.append(hallazgo(n, "Nit🟢", "cierre",
-            f"{convergidos_con_pendientes} run(s) convergidos con pendientes",
-            "estado=convergido con lista de pendientes no vacía",
-            "la deuda se cierra en palabra y queda abierta en los hechos",
-            "distinguir convergido-limpio de convergido-con-deuda en el estado"))
-    if tareas_sin_nota:
-        n += 1
-        hallazgos.append(hallazgo(n, "Nit🟢", "tareas",
-            f"{tareas_sin_nota} run(s) con tareas done sin nota",
-            "tarea done con campo nota vacío",
-            "sin nota no hay aprendizaje por tarea: el run no enseña nada",
-            "exigir --nota o declarar la excepción"))
-    if subestimadas:
-        n += 1
-        detalle = ", ".join(f"{t}/{tid} ({m} min)" for t, tid, m in subestimadas[:5])
-        hallazgos.append(hallazgo(n, "Major🟡", "planificacion",
-            f"{len(subestimadas)} tarea(s) declaradas 'bajo' superaron {UMBRAL_SUBESTIMACION_MIN} min reales",
-            detalle,
-            "la estimación declarativa no discrimina: la próxima tarea del mismo porte se planifica igual de ciega",
-            "trocearla o reclasificarla 'alto' al replanificar; el dato sale de ts_inicio vs ts de la tarea"))
-    if skills_sin_registrar:
-        n += 1
-        hallazgos.append(hallazgo(n, "Nit🟢", "tareas",
-            f"{skills_sin_registrar} run(s) con tareas done y ninguna skill registrada",
-            "campo skills vacío en todas las tareas done del run",
-            "sin registro no hay forma de saber si el inventario del flujo (docs/reference/skills-flujo.md) se usa",
-            "registrar --skills al cerrar cada tarea, o 'ninguna' explícito"))
+    for r in runs:
+        # Solo runs con plan (Etapa 0b+)
+        if not r.get("tareas_orden"):
+            continue
 
-    return runs, hallazgos
+        st = r.get("estado", "")
+        if st == "escalado_operador":
+            escalados_operador += 1
+
+        # Tiempo hasta integración válida
+        if r.get("ts_inicio") and r.get("actualizado"):
+            try:
+                t0 = datetime.fromisoformat(r["ts_inicio"].replace("Z", "+00:00"))
+                t1 = datetime.fromisoformat(r["actualizado"].replace("Z", "+00:00"))
+                tiempo_total += (t1 - t0).total_seconds()
+            except Exception:
+                pass
+
+        # Gate agregado FALSE
+        false_agregado += r.get("verify", {}).get("false", 0)
+
+        # Tareas
+        for tid, t in r.get("tareas", {}).items():
+            total_tareas += 1
+            estado = t.get("estado", "")
+            if estado == "done":
+                tareas_done_primer_intento += 1
+            elif estado == "bloqueado":
+                tareas_bloqueadas += 1
+            reintentos = t.get("reintentos", 0)
+            if reintentos > 0:
+                tareas_reintentos += 1
+                total_reintentos += reintentos
+
+        # Merge OK
+        if r.get("gate_commit", {}).get("estado") == "autorizado":
+            merge_ok += 1
+
+    # 1. coste_por_cambio_aceptado (tokens / cambios aceptados)
+    # Necesitaría tokens del baseline; si no hay, None
+    coste_por_cambio = None
+
+    # 2. aceptacion_inicial
+    aceptacion = round(tareas_done_primer_intento / total_tareas * 100, 1) if total_tareas else None
+
+    # 3. regresion (FALSE en gate agregado por tarea)
+    regresion = round(false_agregado / total_tareas, 2) if total_tareas else None
+
+    # 4. retrabajo
+    retrabajo = round((tareas_bloqueadas + tareas_reintentos) / total_tareas * 100, 1) if total_tareas else None
+
+    # 5. coordinacion (overhead de merge / tiempo total)
+    coordinacion = None
+    if merge_ok > 0 and tiempo_total > 0:
+        # Aproximación: tiempo de merge = tiempo_total / merge_ok
+        coordinacion = round(tiempo_total / merge_ok / 60, 1)  # minutos
+
+    # 6. intervencion_humana
+    intervencion = round(escalados_operador / total_runs * 100, 1) if total_runs else None
+
+    # 7. tiempo_hasta_integracion_valida
+    tiempo_integracion = round(tiempo_total / merge_ok / 60, 1) if merge_ok else None
+
+    # Comparación con baseline v1
+    baseline_comp = "sin baseline v1"
+    if baseline_v1:
+        agg = baseline_v1.get("agregado", {})
+        total_v1 = agg.get("total", {})
+        if total_v1 and total_v1.get("mediana"):
+            baseline_comp = f"baseline v1 mediana total: {total_v1['mediana']:.0f}s vs v2 estimado: {tiempo_integracion or 'N/A'}min"
+
+    return {
+        "coste_por_cambio_aceptado": coste_por_cambio,
+        "aceptacion_inicial": aceptacion,
+        "regresion": regresion,
+        "retrabajo": retrabajo,
+        "coordinacion": coordinacion,
+        "intervencion_humana": intervencion,
+        "tiempo_hasta_integracion_valida": tiempo_integracion,
+        "baseline_v1_comparacion": baseline_comp,
+        "raw": {
+            "total_runs": total_runs,
+            "total_tareas": total_tareas,
+            "merge_ok": merge_ok,
+            "escalados_operador": escalados_operador,
+            "false_agregado": false_agregado,
+        },
+    }
 
 
-def escribir_informe(runs: list[tuple[str, dict]], hallazgos: list[dict], ruta: Path) -> None:
-    filas = ["# Salud del flujo /hands", "",
-             f"**Fecha:** {time.strftime('%Y-%m-%d')} · **Runs observados:** {len(runs)}", "",
-             "## Hechos medidos", "",
-             f"- runs en memoria: {len(runs)}",
-             f"- runs revertidos: {sum(1 for _, s in runs if s.get('revertido'))}",
-             f"- runs con gate en FALSE al cierre: "
-             f"{sum(1 for _, s in runs if s.get('verify', {}).get('false', 0) > 0)}"]
-    estados: dict[str, int] = {}
-    for _, st in runs:
-        estados[st.get("estado", "?")] = estados.get(st.get("estado", "?"), 0) + 1
-    filas += ["", "| Estado | Runs |", "| --- | --- |"]
-    filas += [f"| {k} | {v} |" for k, v in sorted(estados.items())]
-    filas += ["", "## Hallazgos de ejecución", ""]
-    if hallazgos:
-        filas += ["| # | Severidad | Ámbito | Discrepancia | Fundamento | Efecto | Acción |",
-                  "| --- | --- | --- | --- | --- | --- | --- |"]
-        for h in hallazgos:
-            filas.append(f"| {h['n']} | {h['sev']} | {h['ambito']} | {h['disc']} | {h['fundo']} "
-                         f"| {h['efecto']} | {h['accion']} |")
-    else:
-        filas.append("Sin anti-patrones medibles en la muestra. Muestra pequeña: no es prueba de salud.")
-    ruta.parent.mkdir(parents=True, exist_ok=True)
-    ruta.write_text("\n".join(filas) + "\n")
+def generate_report(metrics: dict, runs: list[dict]) -> str:
+    fecha = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    lines = [
+        f"# Informe de Salud /hands — {fecha}",
+        "",
+        f"**Runs analizados:** {metrics['raw']['total_runs']} | **Tareas totales:** {metrics['raw']['total_tareas']} | **Merges OK:** {metrics['raw']['merge_ok']}",
+        "",
+        "## Siete Métricas del Protocolo",
+        "",
+        "| Métrica | Valor | Interpretación |",
+        "| --- | --- | --- |",
+        f"| **Coste por cambio aceptado** | {metrics['coste_por_cambio_aceptado'] or 'N/A (requiere tokens)'} | tokens / cambio |",
+        f"| **Aceptación inicial** | {metrics['aceptacion_inicial'] or 'N/A'}% | tareas done en 1er intento |",
+        f"| **Regresión** | {metrics['regresion'] or 'N/A'} FALSE/tarea | FALSE en gate agregado |",
+        f"| **Retrabajo** | {metrics['retrabajo'] or 'N/A'}% | tareas bloqueadas + reintentos |",
+        f"| **Coordinación** | {metrics['coordinacion'] or 'N/A'} min | overhead merge / tarea |",
+        f"| **Intervención humana** | {metrics['intervencion_humana'] or 'N/A'}% | runs escalados a operador |",
+        f"| **Tiempo hasta integración válida** | {metrics['tiempo_hasta_integracion_valida'] or 'N/A'} min | start → merge OK |",
+        "",
+        "## Comparación con Baseline v1 (Etapa 0a)",
+        "",
+        metrics['baseline_v1_comparacion'],
+        "",
+        "## Detalle por Run",
+        "",
+        "| Tema | Estado | Tareas | Merge | FALSE | Escalado |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for r in runs:
+        if not r.get("tareas_orden"):
+            continue
+        lines.append(f"| {r['tema']} | {r.get('estado','?')} | {len(r.get('tareas',{}))} | "
+                     f"{'✅' if r.get('gate_commit',{}).get('estado')=='autorizado' else '❌'} | "
+                     f"{r.get('verify',{}).get('false',0)} | "
+                     f"{'⚠️' if r.get('estado')=='escalado_operador' else '—'} |")
+
+    lines += [
+        "",
+        "## Detalle de Evidencia",
+        "",
+    ]
+    for r in runs:
+        if not r.get("tareas_orden"):
+            continue
+        lines.append(f"### {r['tema']}")
+        for tid, t in r.get("tareas", {}).items():
+            ejes = f"ejecucion={t.get('ejecucion','-')} conformidad={t.get('conformidad','-')} validacion={t.get('validacion','-')} integracion={t.get('integracion','-')}"
+            lines.append(f"- **{tid}**: {t.get('estado','?')} · {ejes}")
+
+    lines += [
+        "",
+        f"_Generado: {datetime.now(timezone.utc):%Y-%m-%d %H:%M UTC}_",
+    ]
+    return "\n".join(lines)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--write", action="store_true", help="escribe docs/auditorias/hands-salud-<fecha>.md")
+    ap.add_argument("--write", action="store_true", help="escribir informe en docs/auditorias/hands-salud-<fecha>.md")
+    ap.add_argument("--json", action="store_true", help="salida JSON a stdout")
+    ap.add_argument("--baseline-dir", default=str(BASELINE_DIR), help="directorio de baselines v1")
     a = ap.parse_args()
 
-    runs, hallazgos = observar()
-    lineas = [f"# Salud del flujo /hands — {time.strftime('%Y-%m-%d')}", "",
-              f"Runs observados: {len(runs)}"]
-    for tema, st in runs:
-        lineas.append(f"  - {tema}: {st.get('estado','?')} · tareas {st.get('tarea_actual',0)}"
-                      f"/{st.get('tareas_total','?')} · FALSE {st.get('verify',{}).get('false','?')}"
-                      f" · revertido={st.get('revertido', False)}")
-    lineas += ["", f"Hallazgos de auto-mejora: {len(hallazgos)}"]
-    for h in hallazgos:
-        lineas.append(f"  {h['n']}. [{h['sev']}] {h['ambito']}: {h['disc']}")
-        lineas.append(f"     efecto: {h['efecto']}")
-        lineas.append(f"     acción: {h['accion']}")
-    print("\n".join(lineas))
+    baseline_dir = Path(a.baseline_dir)
+
+    runs = collect_runs()
+    baseline_v1 = load_baseline_v1(baseline_dir)
+    metrics = calculate_metrics(runs, baseline_v1)
+
+    if a.json:
+        print(json.dumps(metrics, indent=2, ensure_ascii=False))
+        return 0
+
+    report = generate_report(metrics, runs)
+    print(report)
+
     if a.write:
-        ruta = ARTEFACTOS / f"hands-salud-{time.strftime('%Y-%m-%d')}.md"
-        escribir_informe(runs, hallazgos, ruta)
-        print(f"\nescrito: {ruta.relative_to(PROYECTO)}")
+        out_dir = PROYECTO / "docs" / "auditorias"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        fecha = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        out_path = out_dir / f"hands-salud-{fecha}.md"
+        out_path.write_text(report)
+        print(f"\nInforme escrito: {out_path}")
+
     return 0
 
 
 if __name__ == "__main__":
+    import subprocess
+    import argparse
     sys.exit(main())

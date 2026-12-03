@@ -1,0 +1,61 @@
+version: 2
+tasks:
+  - id: modulo-a
+    toca:
+      - crates/domain/src/modulo_a.rs
+      - crates/domain/src/lib.rs
+    lee: []
+    no_toca:
+      - crates/api/
+      - crates/infrastructure/
+    terreno: rust-demo
+    dependencias: []
+    subagentes:
+      - id: core
+        toca:
+          - crates/domain/src/modulo_a.rs
+          - crates/domain/src/lib.rs
+        skills:
+          - name: backend-patterns
+            version: "1.0.0"
+        max_steps: 10
+
+  - id: modulo-b
+    toca:
+      - crates/domain/src/modulo_b.rs
+      - crates/domain/src/lib.rs
+    lee: []
+    no_toca:
+      - crates/api/
+      - crates/infrastructure/
+    terreno: rust-demo
+    dependencias: [modulo-a]
+    subagentes:
+      - id: logic
+        toca:
+          - crates/domain/src/modulo_b.rs
+          - crates/domain/src/lib.rs
+        skills:
+          - name: database-patterns
+            version: "1.0.0"
+        max_steps: 10
+
+  - id: modulo-c
+    toca:
+      - crates/domain/src/modulo_c.rs
+      - crates/domain/src/lib.rs
+    lee: []
+    no_toca:
+      - crates/api/
+      - crates/infrastructure/
+    terreno: rust-demo
+    dependencias: [modulo-a, modulo-b]
+    subagentes:
+      - id: api
+        toca:
+          - crates/domain/src/modulo_c.rs
+          - crates/domain/src/lib.rs
+        skills:
+          - name: api-design
+            version: "1.0.0"
+        max_steps: 10

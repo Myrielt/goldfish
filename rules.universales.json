@@ -42,6 +42,18 @@
       "peso": "major",
       "enunciado": "Sin adjetivos promocionales, sin adverbios decorativos, sin disculpas. Critica primero.",
       "fuente": "commands/goldfish.md — Prohibiciones"
+    },
+    {
+      "id": "campo-de-pruebas-aislado",
+      "peso": "blocking",
+      "enunciado": "Hands y goldfish se mejoran y se prueban solo en su propio repo o en un campo de pruebas desechable y nuevo. Prohibido escribir, borrar ramas/worktrees o ejecutar comandos en proyectos ajenos al kit.",
+      "fuente": "scripts/hands-lab.sh — ADR/003-limites-operativos.md"
+    },
+    {
+      "id": "hands-nunca-borra-ramas",
+      "peso": "blocking",
+      "enunciado": "Hands crea ramas y worktrees; nunca los borra ni reutiliza uno sucio. Un nombre de rama ocupado se resuelve con sufijo unico; un worktree existente solo se reutiliza si esta registrado y limpio, y si no se aborta sin tocar nada.",
+      "fuente": "scripts/hands-run.py — cmd_start"
     }
   ]
 }

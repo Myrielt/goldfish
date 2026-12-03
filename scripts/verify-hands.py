@@ -23,7 +23,9 @@ Uso:
         [--test-log /tmp/opencode/test-domain.log] \
         [--migrations-applied 24] \
         [--artifact docs/auditorias/hands-<tema>-<fecha>.md] \
-        [--json ruta.json]
+        [--json ruta.json] \
+        [--partial --tarea <id> --plan <plan>] \
+        [--aggregate --plan <plan>]
 
 `--touched`/`--test-log` relativos se resuelven contra la raíz del terreno;
 `--artifact` es documento del proyecto y se resuelve contra el proyecto.
@@ -174,10 +176,12 @@ def _res(pedidos: list[str], raiz: Path) -> list[Path]:
     return out
 
 
-def sh(cmd: list[str], env: dict | None = None, cwd: Path | None = None) -> tuple[int, str]:
+def sh(cmd: list[str], env: dict | None = None, cwd: Path | None = None, timeout: int = 60) -> tuple[int, str]:
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=60, cwd=cwd, env=env)
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, cwd=cwd, env=env)
         return r.returncode, (r.stdout or "") + (r.stderr or "")
+    except subprocess.TimeoutExpired:
+        return 124, f"timeout after {timeout}s"
     except Exception as e:  # noqa: BLE001 — un fallo de ejecución es un hecho, no un crash
         return 127, f"error: {e}"
 
@@ -215,17 +219,65 @@ def cargar_terreno(pedido: str | None) -> tuple[dict, Path, str]:
     return {"nombre": "auto-vacio", "raiz": str(raiz_flujo)}, raiz_flujo, "sin marcadores reconocibles"
 
 
+def cargar_plan(ruta: str, raiz: Path) -> dict:
+    """Carga y valida un plan YAML. Sale con error si no pasa."""
+    try:
+        import yaml
+    except ImportError:
+        sys.exit("error: PyYAML no instalado. `pip install pyyaml` o usa el entorno del kit.")
+    p = Path(ruta)
+    if not p.is_absolute():
+        p = PROYECTO / p
+    if not p.is_file():
+        sys.exit(f"error: plan no encontrado: {ruta}")
+    plan = yaml.safe_load(p.read_text())
+    if plan.get("version") != 1:
+        sys.exit("error: version del plan debe ser 1")
+    tareas = plan.get("tasks") or []
+    if not isinstance(tareas, list) or not tareas:
+        sys.exit("error: tasks debe ser una lista no vacía")
+    ids = {t.get("id") for t in tareas}
+    for t in tareas:
+        tid = t.get("id")
+        if not tid:
+            sys.exit("error: tarea sin id")
+        for dep in t.get("dependencias") or []:
+            if dep not in ids:
+                sys.exit(f"error: tarea {tid}: dependencia desconocida: {dep}")
+    # Detectar ciclos (Kahn)
+    grafo = {t["id"]: set(t.get("dependencias") or []) for t in tareas}
+    sin_entrada = [n for n, deps in grafo.items() if not deps]
+    visitados = set()
+    while sin_entrada:
+        n = sin_entrada.pop()
+        visitados.add(n)
+        for m, deps in grafo.items():
+            if n in deps:
+                deps.remove(n)
+                if not deps and m not in visitados:
+                    sin_entrada.append(m)
+    if len(visitados) != len(grafo):
+        sys.exit("error: ciclo en dependencias")
+    return plan
+
+
 def check_freshness(t: dict, raiz: Path, touched: list[str]) -> dict:
-    """El artefacto de runtime declarado, más nuevo que las fuentes tocadas."""
+    """El artefacto de runtime declarado, más nuevo que las fuentes tocadas.
+    Usa CARGO_TARGET_DIR del entorno si está disponible (Etapa 5 aislamiento)."""
     rt = t.get("runtime") or {}
     art = rt.get("artefacto")
     if not art:
         return na("runtime_freshness", "artefacto de runtime más nuevo que las fuentes",
                   "terreno sin artefacto de runtime declarado")
-    binario = raiz / art
+    # Resolver artefacto contra CARGO_TARGET_DIR si existe (Etapa 5 aislamiento)
+    cargo_target = os.environ.get("CARGO_TARGET_DIR")
+    if cargo_target:
+        binario = Path(cargo_target) / Path(art).name
+    else:
+        binario = raiz / art
     if not binario.exists():
         return row("runtime_freshness", "artefacto de runtime más nuevo que las fuentes",
-                   "UNVERIFIABLE", f"sin {art}", rt.get("ayuda", "compilar antes de concluir de runtime"))
+                   "UNVERIFIABLE", f"sin {art} (buscado en {binario})", rt.get("ayuda", "compilar antes de concluir de runtime"))
     exts = set((t.get("fuentes") or {}).get("extensiones") or [])
     bin_m = binario.stat().st_mtime
     cands: list[Path] = []
@@ -252,10 +304,10 @@ def check_freshness(t: dict, raiz: Path, touched: list[str]) -> dict:
         return row("runtime_freshness", "artefacto de runtime más nuevo que las fuentes", "STALE",
                    f"{len(newer)} fuente(s) más nuevas que {art}", ev)
     return row("runtime_freshness", "artefacto de runtime más nuevo que las fuentes", "VERIFIED",
-               f"{art} más nuevo que {len(cands)} fuente(s)", art)
+               f"{art} más nuevo que {len(cands)} fuente(s) (artefacto en {binario})", str(binario))
 
 
-def check_impresion(t: dict, raiz: Path) -> dict:
+def check_impresion(t: dict, raiz: Path, filtro: list[str] | None = None) -> dict:
     imp = t.get("impresion_prohibida")
     if not imp:
         return na("impresion_prohibida", "cero impresiones prohibidas en código de biblioteca",
@@ -263,7 +315,15 @@ def check_impresion(t: dict, raiz: Path) -> dict:
     rx = re.compile(imp["patron"])
     excl = tuple(imp.get("excluir") or [])
     hits: list[str] = []
-    for p in sorted(glob_raiz(raiz, imp["ambito"])):
+    ambito_glob = imp["ambito"]
+    if filtro:
+        # Filtrar el ámbito a los patrones del sub-agente
+        # Solo buscamos dentro de las rutas de `toca` del sub-agente
+        todos = sorted(glob_raiz(raiz, ambito_glob))
+        filtrados = [p for p in todos if any(str(p.relative_to(raiz)).startswith(f.rstrip("*")) for f in filtro)]
+    else:
+        filtrados = sorted(glob_raiz(raiz, ambito_glob))
+    for p in filtrados:
         rel = p.relative_to(raiz).as_posix()
         if any(x in f"/{rel}" or rel.endswith(x) for x in excl):
             continue
@@ -275,7 +335,7 @@ def check_impresion(t: dict, raiz: Path) -> dict:
                    f"{len(hits)} coincidencia(s) de {imp['patron']}",
                    "; ".join(hits[:10]) + ("; …" if len(hits) > 10 else ""))
     return row("impresion_prohibida", "cero impresiones prohibidas en código de biblioteca", "VERIFIED",
-               "0 coincidencias", f"{imp['ambito']} excluyendo {list(excl)}")
+               "0 coincidencias", f"{ambito_glob} excluyendo {list(excl)}")
 
 
 def check_git(cwd: Path | None = None) -> tuple[dict, dict]:
@@ -344,7 +404,7 @@ def check_migrations(t: dict, raiz: Path, applied: int | None) -> dict:
                f"{applied} aplicadas vs {len(files)} ficheros en disco", mig.get("comando", "?"))
 
 
-def check_tests(t: dict, raiz: Path, log: str | None) -> dict:
+def check_tests(t: dict, raiz: Path, log: str | None, filtro: list[str] | None = None) -> dict:
     suite = t.get("suite")
     if not suite:
         return na("suite_corrida", "suite del terreno corrida con cifra real",
@@ -364,7 +424,11 @@ def check_tests(t: dict, raiz: Path, log: str | None) -> dict:
     text = p.read_text(errors="replace")
     passed = failed = 0
     matches = 0
-    for patron in suite["patrones"]:
+    # Si hay test_mapping y filtro, usamos el patrón de test_mapping
+    patrones = suite["patrones"]
+    if filtro and t.get("test_mapping"):
+        patrones = [t["test_mapping"]["filtro"]]
+    for patron in patrones:
         for m in re.finditer(patron, text):
             matches += 1
             g = m.groupdict()
@@ -378,6 +442,51 @@ def check_tests(t: dict, raiz: Path, log: str | None) -> dict:
                    f"{passed} passed / {failed} failed en {matches} resúmenes", str(p))
     return row("suite_corrida", "suite del terreno corrida con cifra real", "VERIFIED",
                f"{passed} passed, {failed} failed en {matches} resúmenes", str(p))
+
+
+def check_type_check(t: dict, raiz: Path, filtro: list[str] | None = None) -> dict:
+    tc = t.get("type_check")
+    if not tc:
+        return na("type_check", "type-check del terreno sin errores", "terreno no declara type_check")
+    comando = tc.get("comando")
+    directorio = tc.get("directorio", ".")
+    if not comando:
+        return na("type_check", "type-check del terreno sin errores", "terreno sin comando type_check")
+    # Si hay filtro, intentar filtrar el comando (solo si el tool lo soporta)
+    # En v1 corremos el type-check completo; el filtro se declara como omitido
+    cwd = raiz / directorio
+    rc, out = sh(["sh", "-c", comando], cwd=cwd, timeout=180)
+    if rc != 0:
+        return row("type_check", "type-check del terreno sin errores", "FALSE",
+                   f"type-check falló (rc={rc})", out.strip()[:200])
+    return row("type_check", "type-check del terreno sin errores", "VERIFIED",
+               "type-check OK", comando)
+
+
+def check_no_toca(t: dict, raiz: Path, base_commit: str, no_toca: list[str]) -> dict:
+    """Valida que no se han tocado archivos en no_toca[] comparando con base_commit."""
+    if not no_toca:
+        return row("no_toca", "sin archivos prohibidos tocados", "VERIFIED",
+                   "no_toca vacío", "—")
+    if not base_commit:
+        return row("no_toca", "sin archivos prohibidos tocados", "UNVERIFIABLE",
+                   "base_commit no disponible", "git rev-parse base")
+    rc, out = sh(["git", "diff", "--name-only", base_commit], cwd=raiz)
+    if rc != 0:
+        return row("no_toca", "sin archivos prohibidos tocados", "UNVERIFIABLE",
+                   f"git diff falló: {out.strip()[:100]}", out.strip()[:120])
+    modificados = [p.strip() for p in out.splitlines() if p.strip()]
+    violaciones = []
+    for f in modificados:
+        for nt in no_toca:
+            if f.startswith(nt.rstrip("*")) or (nt.endswith("*") and f.startswith(nt[:-1])):
+                violaciones.append(f)
+    if violaciones:
+        return row("no_toca", "sin archivos prohibidos tocados", "FALSE",
+                   f"{len(violaciones)} archivo(s) en no_toca tocados",
+                   "; ".join(violaciones[:10]) + ("; …" if len(violaciones) > 10 else ""))
+    return row("no_toca", "sin archivos prohibidos tocados", "VERIFIED",
+               f"0 violaciones en {len(no_toca)} patrón(es)", ", ".join(no_toca))
 
 
 def check_artifact(path: str | None) -> dict:
@@ -406,19 +515,104 @@ def main() -> int:
     ap.add_argument("--migrations-applied", type=int, help="número declarado por el comando de migraciones del terreno")
     ap.add_argument("--artifact", help="docs/auditorias/hands-<tema>-<fecha>.md del turno (documento del flujo)")
     ap.add_argument("--json", help="escribe el informe a este fichero además de stdout")
+
+    # Etapa 2: flags para gate parcial y agregado
+    ap.add_argument("--partial", action="store_true", help="gate filtrado por partición de tarea")
+    ap.add_argument("--tarea", help="ID de la tarea para --partial")
+    ap.add_argument("--plan", help="ruta al plan YAML (para --partial/--aggregate)")
+    ap.add_argument("--aggregate", action="store_true", help="gate agregado post-merge")
+    ap.add_argument("--base-commit", help="commit base para comparar no_toca (--aggregate)")
+
     a = ap.parse_args()
 
+    if a.partial and not (a.tarea and a.plan):
+        sys.exit("error: --partial requiere --tarea y --plan")
+    if a.aggregate and not a.plan:
+        sys.exit("error: --aggregate requiere --plan")
+
     t, raiz, proc = cargar_terreno(a.terreno)
-    rows: list[dict] = [check_freshness(t, raiz, a.touched), check_impresion(t, raiz)]
-    r1, r2 = check_git()
-    rows += [r1, r2, check_db(t), check_migrations(t, raiz, a.migrations_applied),
-             check_tests(t, raiz, a.test_log), check_artifact(a.artifact)]
+
+    plan = None
+    filtro_toca = None
+    no_toca_tarea = None
+    lee_tarea = None
+    if a.partial:
+        plan = cargar_plan(a.plan, raiz)
+        tarea_info = next((t for t in plan["tasks"] if t["id"] == a.tarea), None)
+        if not tarea_info:
+            sys.exit(f"error: tarea '{a.tarea}' no encontrada en plan")
+        filtro_toca = tarea_info.get("toca", [])
+        no_toca_tarea = tarea_info.get("no_toca", [])
+        lee_tarea = tarea_info.get("lee", [])
+    elif a.aggregate:
+        plan = cargar_plan(a.plan, raiz)
+        # En aggregate no se filtra por una sola tarea; se valida todo el plan
+        filtro_toca = None
+        no_toca_tarea = None
+        lee_tarea = None
+
+    rows: list[dict] = []
+
+    if a.partial:
+        # Gate parcial: solo checks filtrados por la partición del sub-agente
+        rows.append(check_freshness(t, raiz, a.touched))
+        rows.append(check_impresion(t, raiz, filtro_toca))
+        rows.append(check_tests(t, raiz, a.test_log, filtro_toca))
+        rows.append(check_migrations(t, raiz, a.migrations_applied))
+        r1, r2 = check_git()
+        rows += [r1, r2]
+        rows.append(check_db(t))
+        # type_check y no_toca NO se ejecutan en partial (omitidos)
+        rows.append(row("type_check", "type-check del terreno sin errores", "N/A",
+                        "omitido en --partial (se valida en --aggregate)",
+                        "ver --aggregate --plan ..."))
+        rows.append(row("no_toca", "sin archivos prohibidos tocados", "N/A",
+                        "omitido en --partial (se valida en --aggregate)",
+                        "ver --aggregate --plan ..."))
+        rows.append(check_artifact(a.artifact))
+    elif a.aggregate:
+        # Gate agregado: todos los checks + no_toca + type_check
+        rows.append(check_freshness(t, raiz, a.touched))
+        rows.append(check_impresion(t, raiz))
+        rows.append(check_tests(t, raiz, a.test_log))
+        rows.append(check_migrations(t, raiz, a.migrations_applied))
+        r1, r2 = check_git()
+        rows += [r1, r2]
+        rows.append(check_db(t))
+        rows.append(check_type_check(t, raiz))
+        # Validar no_toca de TODAS las tareas del plan
+        base_commit = a.base_commit
+        if not base_commit:
+            # Intentar obtener base_commit del estado del run (si existe)
+            for run_file in PROYECTO.glob(".goldfish/runs/*.json"):
+                try:
+                    st = json.loads(run_file.read_text())
+                    if "base_commit" in st:
+                        base_commit = st["base_commit"]
+                        break
+                except Exception:
+                    pass
+        for t_info in plan["tasks"]:
+            no_toca = t_info.get("no_toca", [])
+            if no_toca:
+                rows.append(check_no_toca(t, raiz, base_commit or "", no_toca))
+        rows.append(check_artifact(a.artifact))
+    else:
+        # Gate completo clásico (compatibilidad hacia atrás)
+        rows.append(check_freshness(t, raiz, a.touched))
+        rows.append(check_impresion(t, raiz))
+        r1, r2 = check_git()
+        rows += [r1, r2, check_db(t), check_migrations(t, raiz, a.migrations_applied),
+                 check_tests(t, raiz, a.test_log), check_artifact(a.artifact)]
 
     order = {v: i for i, v in enumerate(VERDICTS)}
     rows.sort(key=lambda r: (order.get(r["verdict"], 9), r["id"]))
     n_false = sum(1 for r in rows if r["verdict"] == "FALSE")
 
     print(f"# verify-hands — {datetime.now(timezone.utc):%Y-%m-%d %H:%M UTC}")
+    modo = "partial" if a.partial else ("aggregate" if a.aggregate else "completo")
+    if a.tarea:
+        print(f"modo: {modo} · tarea: {a.tarea}")
     print(f"terreno: {t.get('nombre', '?')} ({proc}) · raíz: {raiz}\n")
     print("| Veredicto | Comprobación | Resultado | Evidencia |")
     print("| --- | --- | --- | --- |")
@@ -430,7 +624,7 @@ def main() -> int:
 
     if a.json:
         Path(a.json).write_text(json.dumps(
-            {"terreno": t.get("nombre"), "raiz": str(raiz), "rows": rows, "false": n_false},
+            {"terreno": t.get("nombre"), "raiz": str(raiz), "rows": rows, "false": n_false, "modo": modo},
             indent=2, ensure_ascii=False))
     return 1 if n_false else 0
 

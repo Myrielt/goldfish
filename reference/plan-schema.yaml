@@ -1,0 +1,119 @@
+# Plan Schema v2 — Etapa 6 (skills + subagentes)
+
+$schema: "https://json-schema.org/draft/2020-12/schema"
+title: "Plan de ejecución /hands"
+version: 2
+type: object
+required: [version, tasks]
+additionalProperties: false
+
+properties:
+  version:
+    type: integer
+    const: 2
+    description: "Versión del schema. Cambios incompatibles incrementan el número."
+
+  tasks:
+    type: array
+    minItems: 1
+    uniqueItems: true
+    description: "Lista de tareas en orden de declaración. El runner las ejecuta secuencialmente salvo que dispatch las particione."
+    items:
+      type: object
+      required: [id, toca]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          pattern: "^[a-z][a-z0-9-]*$"
+          description: "Identificador único de la tarea. Letras minúsculas, números y guiones."
+        toca:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          description: "Rutas (relativas a la raíz del terreno) que la tarea puede modificar. Patrones glob admitidos: **/*.rs, crates/domain/src/*.rs, etc."
+          items:
+            type: string
+            minLength: 1
+        lee:
+          type: array
+          uniqueItems: true
+          description: "Rutas que la tarea puede leer pero no modificar. En v1 se registra no_evaluable; v2+ validará no escritura."
+          items:
+            type: string
+            minLength: 1
+        no_toca:
+          type: array
+          uniqueItems: true
+          description: "Rutas que la tarea NO debe tocar. En v1 se registra no_evaluable; v2+ bloqueará en aggregate."
+          items:
+            type: string
+            minLength: 1
+        terreno:
+          type: string
+          description: "Nombre del terreno (del catálogo reference/terrenos/). Si se omite, usa el terreno del run."
+        dependencias:
+          type: array
+          uniqueItems: true
+          description: "IDs de tareas que deben completarse antes que esta. Sin ciclos."
+          items:
+            type: string
+            pattern: "^[a-z][a-z0-9-]*$"
+        # Etapa 6: skills por sub-agente dentro de la tarea
+        subagentes:
+          type: array
+          minItems: 1
+          description: "Sub-agentes para paralelizar esta tarea. Si se omite, --subagentes en CLI lo deriva de toca[]."
+          items:
+            type: object
+            required: [id]
+            additionalProperties: false
+            properties:
+              id:
+                type: string
+                pattern: "^[a-z][a-z0-9-]*$"
+                description: "Sufijo del sub-agente (ej: 'a', 'b', 'db', 'api'). Se usa como {tarea}-{id}."
+              toca:
+                type: array
+                minItems: 1
+                uniqueItems: true
+                description: "Partición de toca[] para este sub-agente. Si se omite, se reparte round-robin."
+                items:
+                  type: string
+                  minLength: 1
+              skills:
+                type: array
+                minItems: 1
+                description: "Skills declaradas para este sub-agente. Cada skill: {name, version}. Validadas contra reference/skills-flujo.md."
+                items:
+                  type: object
+                  required: [name, version]
+                  additionalProperties: false
+                  properties:
+                    name:
+                      type: string
+                      description: "Nombre de la skill (ej: 'backend-patterns', 'security-review')"
+                    version:
+                      type: string
+                      description: "Versión semver de la skill (ej: '1.0.0')"
+              max_steps:
+                type: integer
+                minimum: 1
+                description: "Límite de pasos para este sub-agente (frontmatter steps de OpenCode)."
+              terreno:
+                type: string
+                description: "Terreno específico para este sub-agente (si difiere del de la tarea)."
+
+definitions:
+  taskRef:
+    type: string
+    pattern: "^[a-z][a-z0-9-]*$"
+  skillRef:
+    type: object
+    required: [name, version]
+    additionalProperties: false
+    properties:
+      name:
+        type: string
+      version:
+        type: string
